@@ -42,7 +42,7 @@ export const judge = (counts: Counts, stage: "first" | "recheck"): Judgement => 
  * many fresh addresses; `checkRecheck` applies the strict rules to the recheck's tally before it is
  * judged (they fail at once there too).
  */
-export const judgeWithRecheck = <T extends LiveSample.Tally, E, R>(options: {
+export const judgeWithRecheck = <T extends LiveSample.Tally<T>, E, R>(options: {
   readonly asked: number
   readonly first: T
   readonly draw: (samples: number) => Effect.Effect<T, E, R>

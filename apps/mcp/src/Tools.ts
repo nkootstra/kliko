@@ -5,7 +5,7 @@
 import { FailureReason, PickupType, UnresolvedReason } from "@kliko/core"
 import { Tool, Toolkit } from "effect/ai"
 import * as Schema from "effect/Schema"
-import { CurrentCaller } from "./Caller.ts"
+import { Admission, CurrentCaller } from "./Caller.ts"
 
 const described = <S extends Schema.Top>(schema: S, description: string) => schema.annotate({ description })
 
@@ -64,11 +64,13 @@ export type ToolPickup = typeof ToolPickup.Type
 
 const KnownUntil = described(
   Schema.NullOr(Schema.String),
-  "The last day (YYYY-MM-DD) pickups are published for, within a year. When the collector hands over (see " +
-    "collector_change), the next collector's last published day if this question reached its days and Kliko " +
-    "answers for it, else the handover's last day. When a collector that starts later cannot be reached, the " +
-    "day before its first day (see unavailable). Nothing after it is known yet. " +
-    "It can be before today: the calendar has run out and the next one is not published yet (often around the turn of the year). " +
+  "The last pickup date (YYYY-MM-DD) Kliko knows for this address, from two months back through a year ahead. When " +
+    "the collector hands over (see collector_change), the next collector's last listed pickup if this question " +
+    "reached its days and Kliko answers for it, else the handover's last day. When a collector that starts later " +
+    "cannot be reached, the day before its first day (see unavailable). Kliko knows no pickup after it, and the " +
+    "collector may not have published its calendar further yet, so a later day is not known to have no pickup. " +
+    "It can be before today: the last listed pickup has passed and the next calendar may not be published yet " +
+    "(often around the turn of the year). " +
     "null: no kerbside pickups are listed for this address in the past two months or the coming year: often flats that use shared " +
     "containers, but early in the year also a home whose collector no longer lists last year and has not published this year yet. " +
     "In January, where the collector keeps no history across New Year, such a home has an unresolved schedule " +
@@ -88,6 +90,8 @@ const ToolUnresolved = Schema.Struct({
       "so Kliko does not know whether or how it is collected (never say nothing is collected); " +
       "empty_in_january: in January the collector lists no day at all for this address, and Kliko does not know " +
       "whether its days are not published yet or the home has no kerbside collection (never say nothing is collected); " +
+      "no_bin_day_confirmed: Kliko can confirm no regular bin day ahead for this address (other listed days are in pickups), " +
+      "and does not know whether its bin days are not published yet or the home has no kerbside bins (never say nothing goes out); " +
       "no_further_days: the collector's calendar runs on past the last day it lists for this collection, if it lists any " +
       "(a day that may fall outside this answer), and Kliko does not know whether it goes on after it (never say it is no longer collected)"
   ),
@@ -110,13 +114,13 @@ const Source = Schema.optionalKey(
 
 /**
  * What kind of failure left Kliko without an answer (`FailureReason` in `@kliko/core`): present only where a
- * collector or the address register could not answer. For programs reading the output (Kliko's own smoke test);
- * `message` and `error` stay what to tell the resident.
+ * collector or the address register could not answer, or Kliko's guest limit refused the call (`rateLimited`). For
+ * programs reading the output (Kliko's own smoke test); `message` and `error` stay what to tell the resident.
  */
 const Reason = Schema.optionalKey(described(
   FailureReason,
   "What kind of failure this is, for programs: timeout, network, rateLimited, upstreamError, refused, unreadable, " +
-    "noDays, notPublished, tooManyAddresses, switchedOff, outOfArea, addressGone or waitedTooLong. reason may gain " +
+    "noDays, notPublished, tooManyAddresses, switchedOff, outOfArea, addressGone, unitUnclear or waitedTooLong. reason may gain " +
     "values over time; clients should treat an unknown value as a general failure. Tell the resident what message " +
     "or error says, not this"
 ))
@@ -149,9 +153,9 @@ const UnavailableDays = Schema.optionalKey(described(
 /** Present only where the collector's calendar lists some addresses or collections only (Rotterdam: homes with their own bins). */
 const PartialCalendar = Schema.optionalKey(described(
   Schema.String,
-  "The collector's calendar here leaves some collections out (they go to neighbourhood containers, say): what it " +
-    "leaves out and where to look instead. A type not in pickups is not \"not collected\": tell the resident as this " +
-    "says whenever they ask about a type, a day or a week"
+  "The collector's calendar here leaves some collections out (they go to neighbourhood containers, or local clubs " +
+    "collect them, say): what it leaves out and where to look instead. A type not in pickups is not \"not collected\": " +
+    "tell the resident as this says whenever they ask about a type, a day or a week, also when nothing is coming up"
 ))
 
 /** Present only when the collector hands this address's municipality over on a known day. */
@@ -183,7 +187,7 @@ export type ResolvedAddress = typeof ResolvedAddress.Type
 export const ToolFailure = Schema.Struct({
   error: Schema.String,
   hint: Schema.optionalKey(Schema.String),
-  /** Only when a collector or the address register could not answer (one kind, if several did). */
+  /** Only when a collector or the address register could not answer (one kind, if several did), or the guest limit refused the call. */
   reason: Reason
 })
 export type ToolFailure = typeof ToolFailure.Type
@@ -191,7 +195,7 @@ export type ToolFailure = typeof ToolFailure.Type
 const common = {
   failure: ToolFailure,
   failureMode: "error" as const,
-  dependencies: [CurrentCaller]
+  dependencies: [CurrentCaller, Admission]
 }
 
 export const LookupAddress = Tool.make("lookup_address", {
@@ -213,13 +217,15 @@ export const LookupAddress = Tool.make("lookup_address", {
 
 export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
   description:
-    "List waste collections from today through the next N days, soonest first. Use for \"when is the next pickup\" or \"what is collected this week\".",
+    "List waste collections from today through the next N days, soonest first. Use for \"when is the next pickup\" or \"what is collected this week\". " +
+      "After calendar_known_until Kliko knows no pickup and the next calendar may not be published yet, so a day " +
+      "there is not known to be free of pickups: never say nothing is collected then.",
   parameters: Schema.Struct({
     ...AddressParams,
     days: Schema.optionalKey(
       described(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 366 }))), "How many days ahead, 0-366. Default 14.")
     ),
-    types: Schema.optionalKey(described(Schema.Array(PickupTypeKey), "Only these types. Default: all."))
+    types: Schema.optionalKey(described(Schema.Array(PickupTypeKey), "Only these types. GREY and PACKAGES also find GREY_PACKAGES, one bin for both. Default: all."))
   }),
   success: Schema.Struct({
     address: Schema.String,
@@ -242,8 +248,9 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
 
 export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
   description:
-    "What is collected on one specific day. A day after calendar_known_until is not published yet: " +
-    "say it isn't known, never that nothing is collected.",
+    "What is collected on one specific day. After calendar_known_until Kliko knows no pickup and the next calendar " +
+    "may not be published yet, so an empty day there is not known to be free of pickups: say Kliko knows no " +
+    "collection that day and to check with the collector, never that nothing is collected.",
   parameters: Schema.Struct({
     ...AddressParams,
     date: described(Schema.String, "The day, YYYY-MM-DD (Europe/Amsterdam).")
@@ -268,11 +275,15 @@ export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
   .annotate(Tool.OpenWorld, true)
 
 export const GetNextPickup = Tool.make("get_next_pickup", {
-  description: "The next collection of one type (e.g. when does the grey bin go next), or of any type.",
+  description:
+    "The next collection of one type (e.g. when does the grey bin go next), or of any type. After " +
+    "calendar_known_until Kliko knows no pickup and the next calendar may not be published yet, so the time after " +
+    "it is not known to be free of pickups: if next is null, say Kliko knows no later one and to check with the " +
+    "collector, never that nothing is collected.",
   parameters: Schema.Struct({
     ...AddressParams,
     type: Schema.optionalKey(described(PickupTypeKey, "GREY (residual), GREEN (garden/food), PAPER, TREE (Christmas trees), PACKAGES (plastic/metal/cartons), " +
-          "GREY_PACKAGES (residual and packaging in one bin), BRANCHES, TEXTILE, MOBILE_DROP_OFF (a truck to bring waste to). Default: any."))
+          "GREY_PACKAGES (residual and packaging in one bin, also found by GREY or PACKAGES), BRANCHES, TEXTILE, MOBILE_DROP_OFF (a truck to bring waste to). Default: any."))
   }),
   success: Schema.Struct({
     address: Schema.String,
@@ -299,8 +310,9 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
 
 export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
   description:
-    "The full collection calendar for the coming months, grouped by month. Months after calendar_known_until " +
-    "are not published yet, not free of pickups.",
+    "The full collection calendar for the coming months, grouped by month. After calendar_known_until Kliko knows " +
+    "no pickup and the next calendar may not be published yet, so an empty month there is not known to be free of " +
+    "pickups: never say nothing is collected then.",
   parameters: Schema.Struct({
     ...AddressParams,
     months: Schema.optionalKey(
@@ -329,7 +341,11 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
 
 export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
   description:
-    "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\".",
+    "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\". " +
+      "If tomorrow is in not_covered or unavailable, say what its message says. Otherwise, if calendar_known_until is " +
+      "not null and before tomorrow, no collection is listed for tomorrow and the last one Kliko knows is on " +
+      "calendar_known_until: the next calendar may not be published yet, so tell the resident to check with the " +
+      "collector, and never say flatly that nothing is collected tomorrow.",
   parameters: Schema.Struct(AddressParams),
   success: Schema.Struct({
     address: Schema.String,
@@ -342,6 +358,7 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
         "tonight. Tell the resident to put it out tomorrow as put_out says"
     ),
     collected_today: Schema.Array(ToolPickup),
+    calendar_known_until: KnownUntil,
     mobile_drop_off: described(
       Schema.Array(ToolPickup),
       "Today or tomorrow, a truck parks nearby where the resident can bring waste. Not a bin to put out"

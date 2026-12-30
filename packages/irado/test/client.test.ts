@@ -153,22 +153,33 @@ describe("put-out rules", () => {
       const got = yield* all("irado-schiedam")
       assert.isTrue(Arr.every(got, (s) => s.putOut === undefined))
     }).pipe(Effect.provide(Irado.layerTest())))
+
+  it.effect("Capelle aan den IJssel: paper goes out on the day, before 7.30, as Irado says; residual waste and GFT have no rule", () =>
+    Effect.gen(function*() {
+      const got = yield* all("irado-capelle")
+      const paper = putOutOf(got, "PAPER")
+      assert.strictEqual(paper?.from, "SameDay")
+      // Irado states no earliest time for Capelle.
+      assert.isUndefined(paper?.earliest)
+      assert.strictEqual(paper?.instruction, "Bied de container voor 7.30 uur op de ophaaldag aan de straat of aanbiedplaats aan.")
+      assert.isUndefined(putOutOf(got, "GREY"))
+      assert.isUndefined(putOutOf(got, "GREEN"))
+    }).pipe(Effect.provide(Irado.layerTest())))
 })
 
 describe("collectors", () => {
-  it.effect("are Irado in Schiedam and Vlaardingen, with a source line; Capelle aan den IJssel is left out; Voorne aan Zee is not theirs", () =>
+  it.effect("are Irado in Schiedam, Vlaardingen and Capelle aan den IJssel, with a source line; Voorne aan Zee is not theirs", () =>
     Effect.gen(function*() {
       const list = yield* collectors
       assert.deepStrictEqual(Arr.map(list, (c) => [c.id, c.name, Arr.map(c.coverage.served, (m) => m.code)]), [
         ["irado-schiedam", "Irado", ["0606"]],
-        ["irado-vlaardingen", "Irado", ["0622"]]
+        ["irado-vlaardingen", "Irado", ["0622"]],
+        ["irado-capelle", "Irado", ["0502"]]
       ])
       for (const c of list) assert.include(c.attribution, "Calendar from Irado")
       const excluded = Arr.flatMap(list, (c) => c.coverage.excluded)
-      // Capelle: Irado collects there, but no home with pickups was proven. Voorne aan Zee: Irado collects
-      // no household waste there, so not even "left out" (that would say Irado collects there).
-      assert.deepStrictEqual(Arr.map(excluded, (x) => x.municipality.code), ["0502"])
-      assert.include(excluded[0]?.reason, "lists no pickups for any of 32 sampled Capelle addresses")
+      // Voorne aan Zee: Irado collects no household waste there, so not even "left out" (that would say Irado collects there).
+      assert.deepStrictEqual(excluded, [])
       assert.isFalse(Arr.some(list, (c) => Arr.some(c.coverage.served, (m) => m.code === "1992")))
     }).pipe(Effect.provide(Irado.layerTest())))
 })

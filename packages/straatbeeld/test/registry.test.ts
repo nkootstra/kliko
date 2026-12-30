@@ -18,8 +18,8 @@ const [drimmelen] = Registry.entries
 
 describe("registry", () => {
   it("lists each municipality once, and each collector id once", () => {
-    assert.deepStrictEqual(served, [])
-    assert.deepStrictEqual(excluded, ["1719"])
+    assert.deepStrictEqual(served, ["1719"])
+    assert.deepStrictEqual(excluded, [])
     const ids = Arr.map(Registry.entries, (e) => e.id)
     assert.deepStrictEqual(ids, Arr.dedupe(ids))
   })
@@ -39,7 +39,7 @@ describe("registry", () => {
   it("is the coverage list, entry for entry", () => {
     assert.deepStrictEqual(
       Arr.map(Coverage.entries, (e) => [e.platform, e.name, e.served.length, e.excluded.length]),
-      [["Straatbeeld", "Gemeente Drimmelen", 0, 1]]
+      [["Straatbeeld", "Gemeente Drimmelen", 1, 0]]
     )
   })
 

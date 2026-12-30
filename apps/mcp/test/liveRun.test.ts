@@ -8,8 +8,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import * as Schema from "effect/Schema"
 import { merge, pooled, runUntil } from "../../../scripts/live-run.ts"
-import { failuresChanged, maintenanceSnapshot, summarise } from "../../../scripts/live-summary.ts"
+import { failuresChanged, maintenanceSnapshot, NONE_RAN, summarise } from "../../../scripts/live-summary.ts"
 
 const of = (name: string, status: "passed" | "failed") => ({
   package: name,
@@ -34,10 +35,14 @@ describe("live-run: merge", () => {
     assert.include(markdown, "- rova: live: Testdorp")
   })
 
+  it("names every package it was asked for, finished or not, so a task of a package no longer run can drop", () => {
+    assert.deepStrictEqual(merge([of("opzet", "passed"), stalled, of("rova", "failed")]).packages, ["opzet", "burgerportaal", "rova"])
+  })
+
   it("never passes a run on the packages that did finish", () => {
     const { markdown, passed } = summarise(merge([of("opzet", "passed"), stalled]), [])
     assert.isFalse(passed)
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("never passes when Vitest failed outside any test, though every test passed", () => {
@@ -46,7 +51,7 @@ describe("live-run: merge", () => {
     assert.isFalse(merged.success)
     const { markdown, passed } = summarise(merged, [])
     assert.isFalse(passed)
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("never passes a package whose every live test was skipped", () => {
@@ -64,7 +69,7 @@ describe("live-run: merge", () => {
     const { markdown, passed } = summarise(merge([of("opzet", "passed"), skipped]), [])
     assert.isFalse(passed)
     assert.include(markdown, "- rova: none of its live tests ran")
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("never passes a package, or a night, on the offline tests in its live.test.ts", () => {
@@ -108,7 +113,7 @@ describe("live-run: merge", () => {
     assert.match(markdown, /^# Live check: FAILED \(incomplete\)\n/)
     assert.include(markdown, "1 line of the live tests' counts could not be read")
     assert.include(markdown, "- rova: none of its live tests ran")
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("an unfinished package alone makes the run incomplete", () =>
@@ -118,6 +123,44 @@ describe("live-run: merge", () => {
     const before = summarise(merge([of("opzet", "failed"), of("burgerportaal", "passed")]), []).markdown
     const after = summarise(merge([of("opzet", "failed"), stalled]), []).markdown
     assert.isTrue(failuresChanged(before, after))
+  })
+})
+
+describe("live-summary: a package none of whose live tests ran", () => {
+  // Nights where nothing failed. Each file draws whether it ran a live test; its other tests are ones that never
+  // count: offline ones in any state, live ones skipped or pending. A file that ran gets one passed live test.
+  const filler = Schema.Union([
+    Schema.Struct({ describe: Schema.Literal("offline"), status: Schema.Literals(["passed", "skipped", "pending"]) }),
+    Schema.Struct({ describe: Schema.Literals(["live", "live: Testdorp"]), status: Schema.Literals(["skipped", "pending"]) })
+  ])
+  const file = Schema.Struct({
+    pkg: Schema.Literals(["opzet", "omrin", "rd4", "ximmio"]),
+    ran: Schema.Boolean,
+    live: Schema.Literals(["live", "live: Testdorp"]),
+    at: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 })),
+    others: Schema.Array(filler)
+  })
+
+  it.prop("passes exactly when every package ran a live test, and names each one that did not", { files: Schema.Array(file) }, ({ files }) => {
+    const results = {
+      success: true,
+      numFailedTests: 0,
+      numFailedTestSuites: 0,
+      vitestExit: 0,
+      testResults: files.map((f) => {
+        const assertions = f.ran ? [...f.others.slice(0, f.at), { describe: f.live, status: "passed" }, ...f.others.slice(f.at)] : f.others
+        return {
+          name: `/x/packages/${f.pkg}/test/live.test.ts`,
+          status: "passed",
+          assertionResults: assertions.map((a) => ({ ancestorTitles: [a.describe], fullName: `${a.describe} Testdorp`, status: a.status }))
+        }
+      })
+    }
+    const { markdown, passed } = summarise(results, [])
+    const packages = [...new Set(files.map((f) => f.pkg))]
+    const none = packages.filter((pkg) => !files.some((f) => f.pkg === pkg && f.ran))
+    assert.strictEqual(passed, packages.length > 0 && none.length === 0, markdown)
+    for (const pkg of none) assert.include(markdown, `- ${pkg}: ${NONE_RAN}`)
   })
 })
 

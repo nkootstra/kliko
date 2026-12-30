@@ -18,9 +18,10 @@
  * address: nothing from it but day numbers, column positions and stream names
  * is ever read.
  *
- * Omrin publishes no rate limit. A home costs about thirteen requests: eight
- * from Kliko (finding it: the lookup and the form's three steps; its calendar:
- * the same four again, in a session of its own), two PDFs a second apart, and
+ * Omrin publishes no rate limit. A home costs about nine requests, thirteen at
+ * most: four from Kliko (finding it: the lookup and the form's three steps; its
+ * calendar reads the page the find has just read, or, more than 30 seconds
+ * later, the same four again), two PDFs a second apart, and
  * the oracle's own form session for the notes (three); then the test waits
  * eight seconds before the next home, about one request a second on average.
  * An address the lookup does not know costs one request from Kliko.
@@ -32,7 +33,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveRefusal, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -42,6 +43,7 @@ import * as Cookies from "effect/http/Cookies"
 import * as HttpBody from "effect/http/HttpBody"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as UrlParams from "effect/http/UrlParams"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -50,6 +52,7 @@ import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { constants, inflateRawSync } from "node:zlib"
 import { Omrin, Registry, Testing, toCollector } from "../src/index.ts"
+import { drawHomes } from "./draws.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Omrin.layer.pipe(Layer.provide(http))
@@ -82,7 +85,6 @@ type Outcome =
   | "pdfRefusesFound" // found by Kliko, no letter or addition, but Omrin's PDF refuses the address
   | "oracleUnavailable" // a unit found by Kliko whose PDF Omrin refuses (its own download link is broken): never a pass
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /** Stream names no rule maps, seen and accepted as "check with your collector" (see `schemas/PickupType.ts`). */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = [
@@ -360,7 +362,9 @@ const oracleSession = (input: LiveSample.Sampled["input"]) =>
     const token = (name: string) => new RegExp(`name="${name}"[^>]*value="([^"]+)"`).exec(formHtml)?.[1]
     const verification = token("__RequestVerificationToken")
     const ufprt = token("ufprt")
-    if (form.status !== 200 || verification === undefined || ufprt === undefined) return yield* new OracleError({ what: "page form" })
+    // The status in fixed words, so a 403 or 429 here sets the refusal latch (`LiveRefusal.isRefusal`).
+    if (form.status !== 200) return yield* new OracleError({ what: `page form HTTP ${form.status}` })
+    if (verification === undefined || ufprt === undefined) return yield* new OracleError({ what: "page form" })
     const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
     const addition = omrinAddition(input)
     const sent = yield* client.post(`${SITE}${FORM}`, {
@@ -380,11 +384,12 @@ const oracleSession = (input: LiveSample.Sampled["input"]) =>
     const html = yield* result.text
     const rest = `&amp;houseNumber=${input.houseNumber}${addition === "" ? "" : `&amp;addition=${encodeURIComponent(addition)}`}&amp;year=`
     const named = [" ", "%20", "+"].some((space) => html.includes(`zipCode=${postCode.slice(0, 4)}${space}${postCode.slice(4)}${rest}`))
-    if (result.status !== 200 || !named) return yield* new OracleError({ what: "page for another address" })
+    if (result.status !== 200) return yield* new OracleError({ what: `page result HTTP ${result.status}` })
+    if (!named) return yield* new OracleError({ what: "page for another address" })
     return { html, cookie: Cookies.toCookieHeader(Cookies.merge(form.cookies, sent.cookies)) }
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `page ${e.reason._tag}` })) }))
 
-const oraclePage = (input: LiveSample.Sampled["input"]) => Effect.map(oracleSession(input), (session) => session.html)
+export const oraclePage = (input: LiveSample.Sampled["input"]) => Effect.map(oracleSession(input), (session) => session.html)
 
 /** A unit's shape, by what PDOK gives it: a letter, an addition, or both. Counts only. */
 export const unitShape = (input: LiveSample.Sampled["input"]) =>
@@ -399,6 +404,12 @@ export const unitShape = (input: LiveSample.Sampled["input"]) =>
  * an HTTP error, a defect) is recorded as a fixed word with the failure's tag
  * ({@link diagnosed}), so the unit stays `oracleUnavailable` whatever the
  * diagnosis does.
+ *
+ * On purpose it records a refusal as text and never sets the refusal latch
+ * (`latch`): a 403 or 429 from its PDF link is the status it is there to read
+ * (VERIFICATION.md, "units whose PDF Omrin refuses"), and its page session's
+ * failure is kept as the tag alone. A refusal of the whole client still stops
+ * the run at the next home's own lookup, form, result page or PDF.
  */
 const unitPdfDiagnosis = (input: LiveSample.Sampled["input"], year: number) =>
   diagnosed(unitShape(input), Effect.gen(function*() {
@@ -614,8 +625,19 @@ const msSummary = (ms: ReadonlyArray<number>) => {
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** The wait after each home (about thirteen requests): about one request a second on average. */
+/** The wait after each home (nine to thirteen requests): about one request a second on average, at most. */
 const PACE = "8 seconds"
+
+/**
+ * Set by Omrin's first HTTP 403 or 429 in this file, from its lookup, its form, its result page or its PDF: nothing
+ * after it is asked (`LiveRefusal`). Omrin never answers either for one address: an unknown address is the lookup's
+ * 204 or Omrin's unknown-address page (`src/operations/session.ts`), an address the PDF does not know is a 400, and so
+ * is a unit whose PDF Omrin refuses (VERIFICATION.md, "units whose PDF Omrin refuses"); a 403 is a block of the whole
+ * client (`.github/live-check.md`, "Every Omrin test fails with … HTTP 403").
+ * Also set once three lookups in a row fail on `network` or `timeout` (`LiveRefusal.UNREACHABLE_AFTER`): the rest of
+ * the file is stopped as unreachable, an outage, instead of each test running to its limit.
+ */
+const latch = LiveRefusal.makeLatch("Omrin")
 
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 /** At most this many draws per home wanted: an area that cannot be compared fails instead of drawing forever. */
@@ -633,20 +655,20 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], dropOffs: [], fidelity: [], empty: [], findMs: [], noScheduleWhy: [], unitPdf: [], diffKeys: [], paperNotes: [], stopped: [] }
-    const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
-    const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
-      tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
-        ? Effect.void
-        : LiveSample.someAddress(area).pipe(
-          Effect.flatMap((s) =>
-            CoreTesting.retryFailedOnce(classify(area.code, s, tallies)).pipe(
-              Effect.tap((outcome) => Effect.sync(() => drawn.push({ outcome, hasSuffix: s.hasSuffix })))
-            )),
-          Effect.tap(() => Effect.sleep(PACE)),
-          Effect.flatMap(() => draw)
-        ))
-    yield* draw
-    const outcomes = Arr.map(drawn, (x) => x.outcome)
+    // After a refusal nothing more is drawn, and a later municipality is stopped by it (`drawHomes`).
+    const drawn = yield* drawHomes({
+      samples,
+      maxDraws: samples * MAX_DRAWS_PER_HOME,
+      refusal: latch,
+      compared: () => tallies.fidelity.length,
+      pace: PACE,
+      drawOne: LiveSample.someAddress(area).pipe(
+        Effect.flatMap((s) =>
+          Effect.map(latch.ask(classify(area.code, s, tallies)), (retried) => ({ retried, hasSuffix: s.hasSuffix }))
+        )
+      )
+    })
+    const outcomes = CoreTesting.outcomesOf(Arr.map(drawn, (x) => x.retried))
     return {
       wanted: samples,
       compared: tallies.fidelity.length,
@@ -657,7 +679,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
       paperLeftOut: count(outcomes, "paperLeftOut"),
       paperNotes: Arr.filter(tallies.paperNotes, (n) => n === "said").length,
       paperNotesWrong: Arr.filter(tallies.paperNotes, (n) => n !== "said").length,
-      stopped: CoreTesting.countStopped(tallies.stopped),
+      stoppedTypes: CoreTesting.countStopped(tallies.stopped),
       noSchedule: count(outcomes, "noSchedule"),
       noScheduleAtSharedContainer: Arr.filter(tallies.noScheduleWhy, (w) => w === "binAtSharedContainer").length,
       noScheduleBinUndated: Arr.filter(tallies.noScheduleWhy, (w) => w === "binListedUndated").length,
@@ -673,7 +695,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(Arr.map(drawn, (x) => x.retried)),
       unknownTypes: Arr.dedupe(tallies.seen),
       dropOffTypes: Arr.dedupe(tallies.dropOffs),
       samePdfDays: Arr.filter(tallies.fidelity, (f) => f === "same").length,
@@ -741,13 +763,18 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
         LiveSample.someAddress({ code: c }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-          Effect.flatMap(collector.findAddresses),
-          // Reduced to a tag first: a surprise success would otherwise print the address.
-          Effect.map(() => "found"),
-          // PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
+          // Guarded: Omrin's 403 or 429 stops the file (`latch`), a stopped lookup asks nothing.
+          Effect.flatMap((query) =>
+            latch.guard(collector.findAddresses(query).pipe(
+              // Reduced to a tag first: a surprise success would otherwise print the address.
+              Effect.map(() => "found"),
+              Effect.catch((error) => Effect.succeed(error._tag === "CollectorUnavailable" ? LiveOutcome.failed(error) : error._tag))
+            ))),
+          // An ordinary PDOK draw failure (no address after its tries) is the neighbour's outcome, as before 25 December
+          // 2026. PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
           Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
             Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
-          Effect.tap(() => Effect.sleep("1 second"))
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("1 second"))
         ))
       report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
@@ -762,10 +789,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Omrin's own answers", 
       // No real address has the number 99999 or the addition ZZ9: Omrin must not answer for either.
       const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }], (input) =>
         Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
-          Effect.flatMap(collector.findAddresses),
-          Effect.map(() => "found"),
-          Effect.catch((e) => Effect.succeed(e._tag)),
-          Effect.tap(() => Effect.sleep("1 second"))
+          Effect.flatMap((query) =>
+            latch.guard(collector.findAddresses(query).pipe(
+              Effect.map(() => "found"),
+              Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
+            ))),
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("1 second"))
         ))
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
@@ -823,7 +852,7 @@ describe("the oracle's own reading of streams (offline)", () => {
 
   it("fails a municipality on a home without next year's days, or on a wrong or missing word about paper", () => {
     const good: Tally = {
-      wanted: 1, compared: 1, tried: 1, withSuffix: 0, nextYear: 0, thisYearOnly: 0, paperLeftOut: 1, paperNotes: 1, paperNotesWrong: 0, stopped: {},
+      wanted: 1, compared: 1, tried: 1, withSuffix: 0, nextYear: 0, thisYearOnly: 0, paperLeftOut: 1, paperNotes: 1, paperNotesWrong: 0, stoppedTypes: {},
       noSchedule: 0, noScheduleAtSharedContainer: 0, noScheduleBinUndated: 0, noScheduleNoBinStream: 0, elsewhere: 0, missedPlain: 0,
       missedSuffix: 0, pdfFindsKlikoMisses: 0, pdfRefusesFound: 0, oracleUnavailable: 0, unitPdf: [], diffKeys: [], emptyOnBoth: 0,
       emptyInKlikoOnly: 0, failed: [], flaky: [], unknownTypes: [], dropOffTypes: [], samePdfDays: 1, findMs: { n: 1, p50: 1, max: 1 }, differentDays: []
@@ -932,4 +961,39 @@ describe("the oracle's own reading of streams (offline)", () => {
     // A title with no dated block is absent.
     assert.strictEqual(oracleNotesOf(block(atContainer, ""), true)["Oud papier en karton"], undefined)
   })
+})
+
+describe("the oracle after Omrin refused (offline)", () => {
+  /** A client that counts every request and answers each with `answer` (the n-th request is `n`, from 1). */
+  const counting = (answer: (n: number) => Response) => {
+    const asked = { n: 0 }
+    const client = HttpClient.make((request) =>
+      Effect.sync(() => {
+        asked.n += 1
+        return HttpClientResponse.fromWeb(request, answer(asked.n))
+      })
+    )
+    return { asked, layer: Layer.succeed(HttpClient.HttpClient, client) }
+  }
+  const input = { postCode: "0000ZZ", houseNumber: 1, houseLetter: "", addition: "" }
+
+  it.effect("the oracle's form and result page name a status other than 200, so a 403 sets the latch", () =>
+    Effect.gen(function*() {
+      const form = counting(() => new Response("blocked", { status: 403 }))
+      const onForm = yield* Effect.flip(oraclePage(input).pipe(Effect.provide(form.layer)))
+      assert.strictEqual(onForm.what, "page form HTTP 403")
+      const tokens = '<input name="__RequestVerificationToken" value="t"><input name="ufprt" value="u">'
+      const result = counting((n) =>
+        n === 1
+          ? new Response(tokens, { status: 200 })
+          : n === 2
+          ? new Response(null, { status: 302, headers: { location: `${FORM}?step=1` } })
+          : new Response("blocked", { status: 429 })
+      )
+      const onResult = yield* Effect.flip(oraclePage(input).pipe(Effect.provide(result.layer)))
+      assert.strictEqual(onResult.what, "page result HTTP 429")
+      assert.strictEqual(result.asked.n, 3)
+      assert.isTrue(LiveRefusal.isRefusal(`failed:oracle ${onForm.what}`))
+      assert.isTrue(LiveRefusal.isRefusal(`failed:oracle ${onResult.what}`))
+    }))
 })

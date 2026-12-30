@@ -48,6 +48,12 @@ export const Entry = Schema.Struct({
    * address register, never "not found" or "no pickups".
    */
   unlisted: Schema.optionalKey(Schema.Array(Municipality.Unlisted)),
+  /**
+   * Served municipalities whose calendar does not carry some collections at all (paper collected by local clubs,
+   * say), the owner's decision: the note goes with every answer for a home there without a day of those types.
+   * The live test fails when a sampled home has such a day: the declaration is then out of date.
+   */
+  uncarried: Schema.optionalKey(Schema.Array(Municipality.Uncarried)),
   /** This entry's own waste-type rules, over the shared ones in `schemas/PickupType.ts`. */
   types: Rules,
   /** Public pages that show this municipality uses MijnAfvalwijzer. */
@@ -58,6 +64,8 @@ export interface Entry extends Schema.Schema.Type<typeof Entry> {}
 const entry = Schema.decodeSync(Entry)
 
 const VERIFIED = "2026-12-12"
+/** The last publication survey of the municipalities left out until every address has next year's calendar (VERIFICATION.md). */
+const SURVEYED = "2026-12-21"
 
 /** The App Store listing of the AfvalWijzer app, which names the municipalities that use it. */
 const APP_LISTING = "https://apps.apple.com/nl/app/id479597294"
@@ -79,6 +87,8 @@ const municipality = (fields: {
   readonly types?: Rules
   /** When this municipality was proven later than the rest. */
   readonly verifiedAt?: string
+  /** Collections its calendar does not carry at all, the owner's decision (`Entry.uncarried`). */
+  readonly uncarried?: Omit<Municipality.Uncarried, "municipality">
 }) =>
   entry({
     id: fields.id,
@@ -87,6 +97,7 @@ const municipality = (fields: {
     verifiedAt: fields.verifiedAt ?? VERIFIED,
     served: [m(fields.code, fields.name)],
     excluded: [],
+    ...(fields.uncarried === undefined ? {} : { uncarried: [{ municipality: m(fields.code, fields.name), ...fields.uncarried }] }),
     types: fields.types ?? {},
     sources: [APP_LISTING, ...(fields.website === undefined ? [] : [fields.website])]
   })
@@ -101,12 +112,12 @@ const notYetPublished = (fields: { readonly id: string; readonly code: string; r
     id: fields.id,
     name: `Gemeente ${fields.name}`,
     website: HOST,
-    verifiedAt: VERIFIED,
+    verifiedAt: SURVEYED,
     served: [],
     excluded: [{
       municipality: m(fields.code, fields.name),
       reason:
-        `${fields.name} has not published next year's calendar on MijnAfvalwijzer for every address yet (checked ${VERIFIED}). See ${HOST}.`
+        `${fields.name} has not published next year's calendar on MijnAfvalwijzer for every address yet (checked ${SURVEYED}). See ${HOST}.`
     }],
     types: {},
     sources: [APP_LISTING]
@@ -189,13 +200,23 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     verifiedAt: "2026-12-14"
   }),
   municipality({ id: "hilvarenbeek", code: "0798", name: "Hilvarenbeek" }),
-  municipality({
+  // Left out on 27 December 2026, the owner's decision of 19 December: MijnAfvalwijzer still shows homes in Horst aan de
+  // Maas a 2026 calendar with no 2027 day (VERIFICATION.md, "Horst aan de Maas"). Its own rules stay for its return:
+  // the page's own waste guide (checked 2026-12-12) says kitchen waste is collected at home weekly in its own
+  // container, and chemical waste is handed in at the village in May and November.
+  entry({
     id: "horstaandemaas",
-    code: "1507",
-    name: "Horst aan de Maas",
-    // The page's own waste guide (checked 2026-12-12): kitchen waste is collected at home weekly in its
-    // own container; chemical waste is handed in at the village in May and November.
-    types: { "keukenafval|keukenafval": "KERBSIDE", "kca|kca / dorp": "MOBILE_DROP_OFF" }
+    name: "Gemeente Horst aan de Maas",
+    website: HOST,
+    verifiedAt: "2026-12-27",
+    served: [],
+    excluded: [{
+      municipality: m("1507", "Horst aan de Maas"),
+      reason:
+        `Horst aan de Maas has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-27). See ${HOST}.`
+    }],
+    types: { "keukenafval|keukenafval": "KERBSIDE", "kca|kca / dorp": "MOBILE_DROP_OFF" },
+    sources: [APP_LISTING]
   }),
   municipality({ id: "kampen", code: "0166", name: "Kampen" }),
   municipality({ id: "katwijk", code: "0537", name: "Katwijk" }),
@@ -253,6 +274,16 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "rhenen", code: "0340", name: "Rhenen" }),
   municipality({ id: "rijssenholten", code: "1742", name: "Rijssen-Holten" }),
   municipality({ id: "roerdalen", code: "1669", name: "Roerdalen" }),
+  entry({
+    id: "roermond",
+    name: "Van Kaathoven",
+    website: "https://www.roermond.nl/afval-inzameling",
+    verifiedAt: "2026-12-29",
+    served: [m("0957", "Roermond")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.roermond.nl/afval-inzameling"]
+  }),
   // Admitted for homes with their own bins only, the owner's decision of 15 December 2026 (see VERIFICATION.md).
   entry({
     id: "rotterdam",
@@ -281,6 +312,23 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "smallingerland", code: "0090", name: "Smallingerland" }),
   // stadskanaal.nl/inwoners/afval/kalender links MijnAfvalwijzer and a printable 2027 calendar (read 2026-12-17).
   municipality({ id: "stadskanaal", code: "0037", name: "Stadskanaal", verifiedAt: "2026-12-17" }),
+  // tynaarlo.nl/afval/afvalinzameling links "de afvalkalender 2026/2027 op Mijnafvalwijzer.nl" (read 2026-12-24). A page
+  // whose heading names no town and which has no calendar answers "cannot read", never "no pickups": the owner's
+  // decisions of 24 December 2026, for Tynaarlo only, bounded in the live test (see VERIFICATION.md, "Tynaarlo").
+  // Its paper is collected by local clubs, and no sampled page has a paper day: Kliko says so (`uncarried`).
+  municipality({
+    id: "tynaarlo",
+    code: "1730",
+    name: "Tynaarlo",
+    website: "https://www.tynaarlo.nl/afval/afvalinzameling",
+    uncarried: {
+      types: ["PAPER"],
+      note: "Tynaarlo's calendar on MijnAfvalwijzer has no paper days: local clubs and associations collect old paper " +
+        "in Tynaarlo, and Kliko does not know their days. The Gemeente Tynaarlo lists the clubs, and their days where known: " +
+        "https://www.tynaarlo.nl/afval/afvalinzameling."
+    },
+    verifiedAt: "2026-12-25"
+  }),
   municipality({
     id: "veendam",
     code: "0047",

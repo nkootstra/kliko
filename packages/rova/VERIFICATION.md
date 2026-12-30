@@ -115,9 +115,57 @@ Two runs of `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 … -t "Leusden|De Bilt|dated st
 
 Every stream seen is mapped. Two probes (a throwaway script, not committed; counts only) asked ROVA's 2027 calendar and Mijn Afvalwijzer's 2026 page for random De Bilt addresses. In the first, 33 of 36 had ROVA days; the 3 without all had a letter or addition (whether ROVA knew them was not asked). The second also asked ROVA's address endpoint: all 30 of 35 addresses ROVA knows had 2027 days; 5 were unknown at ROVA (3 with a letter or addition; 2 without, both with 2026 kerbside days at Mijn Afvalwijzer), which Kliko answers as not found, never as no pickups. Mijn Afvalwijzer had 2026 kerbside days for every De Bilt home ROVA has days for.
 
+### Cross-check with 2026, 28 December 2026: gaps
+
+The opt-in cross-check (`test/live-crosscheck.test.ts`, `KLIKO_CROSSCHECK=debilt`, seed 2812310, at `873aef45`) compared 30 homes: each regular type at Mijn Afvalwijzer in October to December 2026 against its days at ROVA in 2027. Counts only. It is not an admission run.
+
+| | Homes |
+| --- | ---: |
+| Drawn | 38 |
+| Not compared (7 unknown at Mijn Afvalwijzer, 1 drawn twice) | 8 |
+| **Compared** | **30** |
+| Every 2026 type has 2027 days | 20 |
+| Known at ROVA, some types without a 2027 day | 7 |
+| Known at ROVA, no regular 2027 day | 2 |
+| Unknown at ROVA | 1 |
+
+- The 7 homes each lack GFT, residual waste and packaging, and have at least one other regular type at ROVA, which the report does not name. A combined residual and packaging bin there would also read as losing both. The 2 homes lack those three and paper.
+- No stream was unmapped, GRIP refused no home, and the run finished, which a 403 or 429 would have prevented.
+- The check cannot tell a calendar ROVA has not published yet from a collection that ends. Until that is known, Kliko could show the 2 homes as having no pickups, and leave bins out at the 7. De Bilt stays `upcoming`.
+- The runs of 15 December did not compare types, so they could not show the 7.
+
 ## Leusden: not admitted yet (15 December 2026)
 
 ROVA lists Leusden (municipality 25) with 2027 calendars, but too many homes ROVA knows have none. Two live runs at 30: 6 of 30 and 4 of 29 sampled homes resolved at ROVA with no day at all, against 49 of 1,261 across the 22 served municipalities. Eight probes of 35 to 39 random Leusden addresses each (a throwaway script, not committed; counts only) compared ROVA with Mijn Afvalwijzer's 2026 calendar. Each found homes with no ROVA day in 2027 but 2026 kerbside days at Mijn Afvalwijzer (from the second probe on, all among homes ROVA's address endpoint knows). In the last, with every 2026 stream counted, 8 homes ROVA knows had no ROVA day in 2027, and all 8 had kerbside days in late 2026 (6 GFT, paper and PMD, the same streams as the 27 homes ROVA has days for; 1 paper and PMD; 1 PMD). Leusden's page says residents keep their containers, so these homes most likely will have collections that ROVA has not published yet. Kliko would show them as having no pickups, so Leusden stays in `upcoming`: from 1 January the nightly check fails with "due", and it is sampled again then.
+
+### Cross-checks with 2026, 24 and 28 December 2026: gaps
+
+The same cross-check for Leusden (`KLIKO_CROSSCHECK=leusden`), counts only:
+
+| | 24 December, seed 2412266 | 28 December, seed 2412266 | 28 December, seed 2812327 |
+| --- | ---: | ---: | ---: |
+| Drawn | 34 | 34 | 34 |
+| Not compared: unknown at Mijn Afvalwijzer | 3 | 3 | 2 |
+| Not compared: no regular day there in October to December | 1 | 1 | 2 |
+| **Compared** | **30** | **30** | **30** |
+| Every named 2026 type has 2027 days | 28 | 28 | 27 |
+| Known at ROVA, some types without a 2027 day | 0 | 0 | 1 |
+| Known at ROVA, no 2027 day of a regular type Kliko can name | 2 | 2 | 2 |
+| Homes with an unmapped stream, of all found at Mijn Afvalwijzer | not reported | 30 of 31 | 31 of 32 |
+
+- Paper is the only named type lost: at 2, 2 and 3 homes. The homes with no named 2027 day had paper as their only named type in 2026. The same seed gave the same counts four days later. The report does not show that the same homes were drawn, but if so, ROVA had not filled those gaps.
+- **These runs most likely left GFT and packaging out.** On 28 December nearly every home found at Mijn Afvalwijzer had a stream that no rule maps. The check leaves such a stream out, so its loss did not show, and "every named 2026 type has 2027 days" does not mean a home is complete. A third, small run that day (seed 2812410, 10 homes compared, 12 drawn) reported the names. The streams are `GFT afval` and `PMD`. The shared Mijn Afvalwijzer rules match a code and label together: none has the label `GFT afval`, and `PMD` is mapped only with the code `pmd`, so Leusden's must use another. That the two earlier runs left out the same streams is an inference: their reports do not name them. Of the 11 homes found there:
+
+  | Unmapped at Mijn Afvalwijzer, October to December | Homes | Streams ROVA has in 2027 besides the named ones |
+  | --- | ---: | --- |
+  | `GFT afval` and `PMD` | 9 | GFT and packaging |
+  | `GFT afval` and `PMD` | 1 | packaging only: no GFT |
+  | `PMD` | 1 | none: no packaging |
+
+  So 2 of 11 homes lack a 2027 stream that the check itself did not count. All 10 compared homes read as complete on their named types alone. That run ends as "no baseline" by design, because it compares fewer than 30 homes.
+- Every run finished; a 403 or 429 would have stopped it. Leusden stays `upcoming`.
+
+Mijn Afvalwijzer drops the 2026 calendar at New Year, so this comparison cannot be repeated from 1 January.
 
 ## Upcoming
 
@@ -153,8 +201,11 @@ ROVA's GRIP endpoint answers `500 ADDRESS_INVALID` for some homes its address en
 - **Before #74** the same failure ("grip: unreadable response", answer unnamed) hit one home each in Heerde and Westerveld (14 December) and Olst-Wijhe ("Waste types" above); none could be drawn again. In Heerde and Westerveld, GRIP answered 204 (no GRIP-wagen) for all 8 homes found in a sample of 10 on 15 December, so if those two failures were refusals, GRIP refuses some homes even where there is no truck; their answers were not named, and whether Urk, Hattem and Olst-Wijhe have a GRIP-wagen was not checked.
 
 - **23 December, a wide local run** (seed `122309701`, 20 homes in each of 21 municipalities, drawn from every address since #355): GRIP refused 6 of 420 homes, 3 in Ommen and 1 each in Aalten, Steenwijkerland and Zwolle. The diagnostic read all 6: ROVA's 2027 calendar was an empty list for every one (`published` 0, `unpublished` 6, `unread` 0). With De Bilt's that is 7 of 7 refused homes read so far without a 2027 day.
+- **20 to 24 December, nine nightly runs** (1,188 homes drawn): 7 refusals in 5 municipalities: Staphorst 3, and Westerveld, Dinkelland, Tubbergen and Urk 1 each. The diagnostic read all 7: `unpublished` every time. Run 51565175330 (24 December, seed 553180398) had 3 of 132, in Dinkelland, Tubbergen and Urk, as many as any nightly run so far. A local rerun at its seed gave the same 3 refusals.
+- **All nightly runs from 16 to 24 December:** 18 refusals in 17 runs. Together with the wide run, 14 municipalities served today have had at least one: Aalten, Dalfsen, Dinkelland, Hattem, Ommen, Raalte, Staphorst, Steenwijkerland, Tubbergen, Twenterand, Urk, Westerveld, Winterswijk and Zwolle.
+- **Refused homes whose calendar was read, from every source:** 15 of 15 had no 2027 day (7 nightly, 6 in the wide run, De Bilt 1, Oost Gelre 1). These are 15 reads, not certainly 15 different homes. To be read again on 4 January 2027: homes still without a 2027 calendar by then have no days at all.
 
-So: about one home in 70 in that run, more than the one in a few hundred noted on 19 December, refused by GRIP while ROVA's address endpoint knows it. Every refused home read so far has no 2027 calendar at ROVA either, so the refusal hides no 2027 days Kliko could show. For such a home Kliko shows no calendar at all. Showing its calendar without the GRIP-wagen days (with a note that ROVA does not list the truck for it) would change the rule that a GRIP failure makes the calendar unavailable: that is the owner's decision, not made here.
+So: about one home in 70 in the wide run and one in 170 in the nightly runs since 20 December, more than the one in a few hundred noted on 19 December, refused by GRIP while ROVA's address endpoint knows it. Every refused home read so far has no 2027 calendar at ROVA either, so the refusal hides no 2027 days Kliko could show. For such a home Kliko shows no calendar at all. Showing its calendar without the GRIP-wagen days (with a note that ROVA does not list the truck for it) would change the rule that a GRIP failure makes the calendar unavailable: that is the owner's decision, not made here.
 
 ## The address endpoint failing for a home ROVA's calendar knows (21 December 2026)
 
@@ -178,3 +229,11 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Amersfoort | 0307 | 2312235 | 40 | 40 | 27 | 0 | 10 | 3 | 0 | 37 | Passed |
+
+## Oost Gelre recheck on 24 December 2026
+
+Oost Gelre stays excluded. The publication watch was due: it judged 4 of 6 sampled homes, and ROVA published a calendar for all 4. A temporary served entry with ROVA number 12 failed the live check (seed `2412263`, 30 homes). One home failed with `upstreamError: address: HTTP 500`, so this time the address endpoint failed, not GRIP. A rerun at the same seed gave the same counts. Of 30 draws, 28 had next year's pickups and one unit was not found. None had pickups only this year, and none resolved at another collector. All 28 comparisons matched ROVA's published days. Afterwards the same 30 homes were drawn again in memory and looked up once more, one at a time. 28 were found again, the same unit was not found, and the same home failed with the address 500. That home has a letter or addition. Asked once more, raw, its address lookup answered HTTP 500 with an empty body and no content type. That matches the empty-body 500 seen in Hardenberg (see above), not Oost Gelre's `adres_niet_in_werkgebied` refusal. Dinkelland failed with the same error on 23 December, but its body was not read. The Oost Gelre home still did not answer at about 09:00 local.
+
+Both attempts together (22 and 24 December): 60 draws. 50 had next year's pickups, 2 had only drop-off days and 6 were not found (2 plain addresses, 4 units). 2 lookups failed, one refused by GRIP and one with an address 500. All 52 comparisons matched. The test requires zero failed lookups, so the watch keeps running.
+
+**The owner's decision (24 December 2026):** Oost Gelre stays left out until a new attempt in January 2027. That attempt has to pass the usual rule, with no failed lookups.

@@ -17,6 +17,13 @@ import { type Kind, type Reply, scripted, testEntry } from "./helpers.ts"
 
 const DEC_15 = Date.UTC(2026, 11, 15, 9)
 
+/**
+ * Runs `effect` while TestClock moves on 100 ms: a lookup waiting for another's sign-in looks again on its own timer
+ * (`POLL` in `src/operations/token.ts`), so it moves only with the clock.
+ */
+const settled = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(Effect.forkChild(effect), (fiber) => Effect.andThen(TestClock.adjust("100 millis"), Fiber.join(fiber)))
+
 const find = (input: Address.AddressInput = { postCode: "0000ZZ", houseNumber: "1" }) =>
   Effect.gen(function*() {
     const collector = toCollector(testEntry(), yield* Burgerportaal)
@@ -191,7 +198,7 @@ describe("tokens", () => {
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_15)
       const { layer, seen } = yield* scripted()
-      yield* Effect.all([find(), find(), days(), days("0000ZZ:6::12")], { concurrency: "unbounded" }).pipe(Effect.provide(layer))
+      yield* settled(Effect.all([find(), find(), days(), days("0000ZZ:6::12")], { concurrency: "unbounded" })).pipe(Effect.provide(layer))
       assert.strictEqual((yield* seen).filter((s) => s.kind === "signUp").length, 1)
     }))
 
@@ -234,7 +241,7 @@ describe("tokens", () => {
       const later = yield* Effect.gen(function*() {
         const fiber = yield* Effect.forkChild(find())
         yield* TestClock.adjust("1 second")
-        yield* Fiber.interrupt(fiber)
+        yield* settled(Fiber.interrupt(fiber))
         return yield* describeOutcome(find())
       }).pipe(Effect.provide(layer))
       assert.isTrue(later.startsWith("unavailable(transient): signIn: timeout"), later)
@@ -251,7 +258,7 @@ describe("tokens", () => {
         yield* TestClock.adjust("1 second")
         const waiting = yield* Effect.forkChild(describeOutcome(find()))
         yield* TestClock.adjust("1 second")
-        yield* Fiber.interrupt(first)
+        yield* settled(Fiber.interrupt(first))
         yield* TestClock.adjust("1 second")
         const waited = yield* Fiber.join(waiting)
         const after = yield* describeOutcome(find())
@@ -272,7 +279,7 @@ describe("tokens", () => {
         yield* TestClock.adjust("1 second")
         const waiting = yield* Effect.forkChild(describeOutcome(find()))
         yield* TestClock.adjust("1 second")
-        yield* Fiber.interrupt(first)
+        yield* settled(Fiber.interrupt(first))
         yield* TestClock.adjust("1 second")
         yield* Fiber.join(waiting)
         yield* TestClock.adjust("61 seconds")

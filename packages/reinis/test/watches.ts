@@ -21,7 +21,7 @@ export const NISSEWAARD_YEAR = 2027
  * `noRounds` (no regular pickup at all), `noData` (Reinis has no published day and does not say there are no
  * rounds: Kliko says it cannot read the calendar), `notFound`, or a failure by tag.
  */
-export type Home = "published" | "waiting" | "noRounds" | "noData" | "notFound" | `failed:${string}` | `flaky:${string}`
+export type Home = "published" | "waiting" | "noRounds" | "noData" | "notFound" | `failed:${string}`
 
 /**
  * A home from the mapped pickups Kliko shows (`key` is `PickupType.key`). Only a pickup on or after 1 February of the
@@ -60,7 +60,11 @@ export type Tally = {
   readonly flaky: ReadonlyArray<string>
 }
 
-export const tally = (homes: ReadonlyArray<Home>): Tally => {
+/**
+ * A sample's tally from each home's last answer, and `flaky` the homes whose first try failed and second answered
+ * (`CoreTesting.flakyOf`): such a home counts by that answer, like any other.
+ */
+export const tally = (homes: ReadonlyArray<Home>, flaky: ReadonlyArray<string> = []): Tally => {
   const n = (home: Home) => Arr.filter(homes, (h) => h === home).length
   return {
     tried: homes.length,
@@ -70,19 +74,19 @@ export const tally = (homes: ReadonlyArray<Home>): Tally => {
     noData: n("noData"),
     notFound: n("notFound"),
     failed: Arr.filter(homes, (h) => h.startsWith("failed:")),
-    flaky: Arr.filter(homes, (h) => h.startsWith("flaky:"))
+    flaky
   }
 }
 
 /**
  * Each home's judgement, before `everyHome` (what `PublicationWatch.recheckIfDue` counts toward its 30). A home with
- * no rounds, no data, not found, or answered only on a second try judges nothing.
+ * no rounds, no data or not found judges nothing; one answered only on a second try is judged by that answer.
  */
 export const homeCounts = (t: Tally): PublicationWatch.Counts => ({
   asked: t.tried,
   published: t.nextYear,
   notYet: t.thisYearOnly,
-  unjudged: t.noRounds + t.noData + t.notFound + t.flaky.length,
+  unjudged: t.noRounds + t.noData + t.notFound,
   failed: t.failed
 })
 

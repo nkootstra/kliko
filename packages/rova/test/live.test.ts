@@ -24,9 +24,9 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/rova.jsonl ...        # counts per municipality, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, CollectorUnavailable, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, PlainDate, ResponseCache } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -36,14 +36,13 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, RovaConfig, toCollector } from "../src/index.ts"
-import * as GripDiagnostic from "./gripDiagnostic.ts"
+import { gripShape, KNOWN_UNMAPPED, ownAnswer, sample, type Tally, watched } from "./liveClassify.ts"
+import * as Limits from "./liveLimits.ts"
 import * as Reminders from "./reminders.ts"
 import * as Withdrawn from "./withdrawn.ts"
 import { WITHDRAWN } from "./withdrawn.ts"
-import { GripLocation } from "../src/schemas/Wire.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Rova.layer.pipe(Layer.provide(http))
@@ -57,105 +56,6 @@ const stackFor = (registry: Registry.Registry) =>
     Layer.provideMerge(http)
   )
 const stack = stackFor(Registry.registry)
-
-/** What happened to one address, as a tag: errors are reduced to their tag, so a failure never prints the address. */
-type Outcome =
-  | "nextYear" // resolved at ROVA; regular pickups after January next year
-  | "thisYearOnly" // resolved at ROVA; pickups, but none next calendar year
-  | "noSchedule" // resolved at ROVA; ROVA lists no day at all (shared containers)
-  | "dropOffOnly" // resolved at ROVA; days, but none for a regular bin (a drop-off truck, an unmapped stream)
-  | "elsewhere" // resolved at another collector
-  | "missedPlain" // not found, no letter or addition
-  | "missedSuffix" // not found or ambiguous, with a letter or addition
-  | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
-
-const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
-
-/** Streams no rule maps, seen and accepted as shown under ROVA's own name (see VERIFICATION.md). */
-const KNOWN_UNMAPPED: ReadonlyArray<string> = ["Medisch afval"]
-
-const RawDay = Schema.Struct({ date: Schema.String })
-const RawGrip = Schema.Struct({
-  nextDate: Schema.NullOr(Schema.Struct({ date: Schema.String })),
-  fullSchedule: Schema.Array(Schema.String)
-})
-
-/**
- * The oracle: every day ROVA publishes for an address between two dates, calendar and GRIP-wagen,
- * read straight from its API with nothing of the SDK's. Kliko must show exactly these days.
- */
-const publishedDays = (at: Calendar.Located, from: string, to: string) =>
-  Effect.gen(function*() {
-    const [postalCode = "", houseNumber = "", addition = ""] = at.address.id.split(":")
-    const client = (yield* HttpClient.HttpClient).pipe(
-      HttpClient.mapRequest(HttpClientRequest.setHeader("Accept", "application/json"))
-    )
-    const json = <S extends Schema.Top>(path: string, params: Record<string, string>, schema: S) =>
-      client.get(`https://www.rova.nl${path}`, { urlParams: params }).pipe(
-        Effect.flatMap((response) => response.status === 204 ? Effect.succeed(Option.none()) : Effect.map(HttpClientResponse.schemaBodyJson(schema)(response), Option.some))
-      )
-    const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
-    const calendarDays = yield* Effect.forEach(years, (year) =>
-      json("/api/waste-calendar/year", { postalcode: postalCode, houseNumber, addition, year: String(year) }, Schema.Array(RawDay)))
-    const grip = yield* json("/api/my-rova/grip/location", { postalCode, housenumber: houseNumber, addition, token: "" }, RawGrip)
-    const gripDays = Option.match(grip, {
-      onNone: () => [],
-      onSome: (g) => [...g.fullSchedule, ...(g.nextDate === null ? [] : [g.nextDate.date])]
-    })
-    const days = [...Arr.flatMap(Arr.getSomes(calendarDays), Arr.map((d) => d.date)), ...gripDays]
-    return Arr.dedupe(Arr.sort(Arr.filter(Arr.map(days, (d) => d.slice(0, 10)), (d) => d >= from && d <= to), Order.String))
-  })
-
-/**
- * What the GRIP endpoint answers, in fixed words only: never a value from the body, and no digits
- * (the nightly summary turns every digit into `#`). The SDK reports every GRIP answer it cannot read
- * as "unreadable response"; this tells the nightly log which answer it was.
- */
-const gripShape = (status: number, contentType: string, body: Option.Option<unknown>, addressStatus: number): string => {
-  const json = contentType.startsWith("application/json")
-  const kind = status >= 500 ? "a server error" : status >= 400 ? "a client error" : status >= 300 ? "a redirect" : "another success"
-  if (status === 204) return "no content"
-  const parsed = Option.getOrUndefined(body)
-  if (status === 500 && json && Schema.is(Schema.Struct({ code: Schema.Literal("ADDRESS_INVALID") }))(parsed)) {
-    return `address invalid, ${addressStatus === 200 ? "yet the address endpoint knows it" : "nor does the address endpoint know it"}`
-  }
-  if (status !== 200) return `${kind}${json ? " with JSON" : ""}`
-  if (!json) return "not JSON"
-  if (Option.isNone(body)) return "JSON that does not parse"
-  // Judged by the SDK's own schema: a shape only the loose oracle reads (a new date form) is not "readable now".
-  if (Option.isSome(Schema.decodeUnknownOption(GripLocation)(parsed))) return "readable now"
-  return Schema.is(RawGrip)(parsed) ? "readable raw, not by the SDK" : "another shape"
-}
-
-/** Asks the GRIP and address endpoints again, raw, and names the GRIP answer with {@link gripShape}. */
-const gripAnswer = (at: Calendar.Located) =>
-  Effect.gen(function*() {
-    const [postalCode = "", houseNumber = "", addition = ""] = at.address.id.split(":")
-    const client = yield* HttpClient.HttpClient
-    const get = (path: string, params: Record<string, string>) =>
-      client.get(`https://www.rova.nl${path}`, { urlParams: params, headers: { Accept: "application/json" } })
-    const grip = yield* get("/api/my-rova/grip/location", { postalCode, housenumber: houseNumber, addition, token: "" })
-    const body = yield* grip.json.pipe(Effect.map(Option.some), Effect.orElseSucceed(() => Option.none()))
-    const address = yield* get("/api/address", { postalCode, housenumber: houseNumber, addition })
-    return gripShape(grip.status, grip.headers["content-type"] ?? "", body, address.status)
-  }).pipe(Effect.orElseSucceed(() => "no answer"))
-
-/**
- * The diagnostic's one request for a home GRIP refused: its calendar for the year the next-year rule judges, counted
- * by {@link GripDiagnostic.calendarSeen}. The answer is never kept or logged.
- */
-const refusedCalendar = (at: Calendar.Located, today: PlainDate.PlainDate) =>
-  Effect.gen(function*() {
-    const [postalCode = "", houseNumber = "", addition = ""] = at.address.id.split(":")
-    const client = yield* HttpClient.HttpClient
-    const response = yield* client.get("https://www.rova.nl/api/waste-calendar/year", {
-      urlParams: { postalcode: postalCode, houseNumber, addition, year: String(GripDiagnostic.diagnosticYear(today)) },
-      headers: { Accept: "application/json" }
-    })
-    const body = yield* response.json.pipe(Effect.orElseSucceed(() => undefined))
-    return GripDiagnostic.calendarSeen(response.status, body)
-  }).pipe(Effect.timeout("10 seconds"))
 
 const RawMunicipality = Schema.Struct({ id: Schema.Int, name: Schema.String })
 
@@ -172,94 +72,20 @@ const listedAtRova = Effect.gen(function*() {
   return Arr.map(listed, (m) => nameKey(m.name))
 }).pipe(Effect.timeout("30 seconds"))
 
-const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, early: Array<number>, stopped: Array<ReadonlyArray<string>>, home: GripDiagnostic.Slot) =>
+/** `KLIKO_LIVE_SAMPLES` addresses per municipality (6 nightly, 30 or more to admit): read here too, for the tests' timeouts. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+
+/** A first sample under its own limit, growing with the sample; cut off, it writes the homes judged so far, marked incomplete, and fails. */
+const firstSample = (code: string, line: Record<string, unknown>) =>
   Effect.gen(function*() {
-    const calendar = yield* Calendar.Calendar
-    const today = yield* PlainDate.today()
-    const at = yield* calendar.resolve(sampled.input)
-    if (at.collector.id !== "rova") return "elsewhere" satisfies Outcome
-    const to = PlainDate.addDays(today, 400)
-    // ROVA's window here: from its first day when it takes the municipality over later.
-    const window = CoreTesting.windowAt(calendar.collectors, at)
-    const from = CoreTesting.firstAsked(window, today)
-    // A GRIP answer the SDK could not read is asked again raw, so the log says which answer it was.
-    const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to }).pipe(
-      Effect.catchTag("CollectorUnavailable", (error) =>
-        error.detail.startsWith("grip:")
-          ? Effect.flatMap(gripAnswer(at), (shape) => {
-            const named = new CollectorUnavailable({ ...error, detail: `${error.detail} (${shape})` })
-            // A refused home: count whether ROVA published its calendar, then fail exactly as before (a diagnostic, never a verdict).
-            return GripDiagnostic.isGripRefusal(error)
-              ? GripDiagnostic.recordThenFail(named, home, refusedCalendar(at, today))
-              : Effect.fail(named)
-          })
-          : Effect.fail(error))
+    const samples = yield* LiveSample.samplesWanted
+    return yield* LiveSample.firstSample(
+      samples,
+      Limits.firstLimit(samples),
+      (progress: (sofar: Tally) => void) => sample(code, samples, progress),
+      (stopped) => report({ ...line, ...stopped })
     )
-    const pickups = Arr.filter(all, (p) => p.date >= from)
-    const published = yield* publishedDays(at, today, to)
-    // Days ROVA lists before its first day: never shown, only counted.
-    if (Arr.some(published, (d) => d < from)) early.push(1)
-    // Every day ROVA publishes from its first day, and no other: compared with its raw API.
-    const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
-    fidelity.push(CoreTesting.compareDays(Arr.filter(published, (d) => d >= from), shown))
-    seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
-    // Only mapped bins count: a drop-off truck or an unknown stream is never proof of a collection.
-    // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
-    const regular = Arr.filter(all, (p) =>
-      !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
-    // Next year counts as published only with a pickup after January.
-    // In December, next year must be published: a pickup after January. The rest of the year the
-    // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
-    // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
-    stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
-    return (outcome === "noSchedule" && published.length > 0 ? "dropOffOnly" : outcome) satisfies Outcome
-  }).pipe(
-    Effect.catch((error): Effect.Effect<Outcome> => {
-      // Our own fixed wording, never response content: safe to count.
-      if (error._tag === "CollectorUnavailable") return Effect.succeed(LiveOutcome.failed(error) satisfies Outcome)
-      const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
-      const failed: Outcome = `failed:${error._tag}`
-      return Effect.succeed(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : failed)
-    })
-  )
-
-const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
-
-/** Asks about `samples` random addresses in a municipality; returns counts only. */
-const sample = (code: string, samples: number) =>
-  Effect.gen(function*() {
-    const seen: Array<string> = []
-    const fidelity: Array<string> = []
-    const early: Array<number> = []
-    const stopped: Array<ReadonlyArray<string>> = []
-    const sampled = yield* LiveSample.randomAddresses({ code }, samples)
-    const homes = Arr.map(sampled, () => GripDiagnostic.slot())
-    const outcomes = yield* Effect.forEach(sampled, (s, i) =>
-      CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early, stopped, homes[i] ?? GripDiagnostic.slot())), { concurrency: 2 })
-    return {
-      tried: outcomes.length,
-      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      stopped: CoreTesting.countStopped(stopped),
-      noSchedule: count(outcomes, "noSchedule"),
-      dropOffOnly: count(outcomes, "dropOffOnly"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missedPlain: count(outcomes, "missedPlain"),
-      missedSuffix: count(outcomes, "missedSuffix"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownPairs: Arr.dedupe(seen),
-      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-      // Homes with days ROVA lists before its first day here: hidden, counted to show the window does its work.
-      daysBeforeStart: early.length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same"),
-      // Homes GRIP refused at least once, by whether ROVA published their calendar (a diagnostic: their outcomes are unchanged).
-      gripRefused: GripDiagnostic.tally(homes)
-    }
   })
-
 
 /** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */
 const report = (line: Record<string, unknown>) =>
@@ -307,7 +133,7 @@ describe("gripShape", () => {
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(Registry.registry.served)("ROVA: $municipality.name", ({ municipality }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(municipality.code, yield* LiveSample.samplesWanted)
+      const tally = yield* firstSample(municipality.code, { code: municipality.code })
       report({ code: municipality.code, ...tally })
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
       assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days ROVA publishes")
@@ -317,7 +143,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // An unmapped stream counts as a bin to put out: a new one (say, the GRIP-wagen under a new
       // name) must be looked at, not passed quietly. ROVA's names only; never an address.
       assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every stream ROVA lists is mapped or known")
-    }).pipe(Effect.provide(stack)), 180_000)
+    }).pipe(Effect.provide(stack)), Limits.testTimeout(SAMPLES))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
@@ -367,15 +193,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
         served: [{ rovaId: upcoming.rovaId ?? 0, municipality: upcoming.municipality }],
         starts: [{ municipality: upcoming.municipality, firstDay: upcoming.from }]
       }
-      const tally = yield* sample(upcoming.municipality.code, yield* LiveSample.samplesWanted).pipe(Effect.provide(stackFor(candidate)))
-      report({ code: upcoming.municipality.code, due: upcoming.from, ...tally })
+      const line = { code: upcoming.municipality.code, due: upcoming.from }
+      const tally = yield* firstSample(upcoming.municipality.code, line).pipe(Effect.provide(stackFor(candidate)))
+      report({ ...line, ...tally })
       // Always fails once due: the reminder to verify it and move it to `served`
       // (see .github/live-check.md), taking it off its old collector in the same change.
       assert.fail(
         `due since ${upcoming.from}: ${tally.nextYear} of ${tally.tried} sampled homes have ROVA pickups next year. ` +
           "Verify with more samples, then move it to served."
       )
-    }).pipe(Effect.provide(http)), 180_000)
+    }).pipe(Effect.provide(http)), Limits.testTimeout(SAMPLES))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
@@ -385,12 +212,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => municipality.code), (code) =>
         LiveSample.someAddress({ code }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-          Effect.flatMap(collector.findAddresses),
-          // Reduced to a tag first: a surprise success would otherwise print the address.
-          Effect.map(() => "found"),
+          // Through the host's latch, reduced to a tag first: a surprise success would otherwise print the address.
+          Effect.flatMap((query) => ownAnswer(collector.findAddresses(query))),
           // PDOK refusing a draw (403, 429) fails the test: never counted as a neighbour's answer.
-          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
-            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"))
+          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) => Effect.succeed(String(error._tag)))
         ))
       assert.notInclude(outcomes, "found")
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
@@ -431,8 +256,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA an
       const counts = yield* PublicationWatch.probe({
         ...WITHDRAWN_WATCH,
         area: { code: withdrawn.municipality.code },
+        // Through the host's latch (`watched`): nothing asked once the host has stopped, and its refusal counts there.
         probe: (home) =>
-          Effect.orDie(Address.toQuery(home.input)).pipe(
+          watched(Effect.orDie(Address.toQuery(home.input)).pipe(
             Effect.flatMap(collector.findAddresses),
             // Reduced to a word first: a success would otherwise print the address.
             Effect.map((): Withdrawn.Seen => "found"),
@@ -445,7 +271,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA an
                   : Effect.fail(e)
             }),
             Effect.map(Withdrawn.judge)
-          )
+          ))
       })
       const verdict = PublicationWatch.verdict(counts)
       PublicationWatch.report({ watch: `${withdrawn.municipality.name} refused by ROVA`, code: withdrawn.municipality.code, counts, verdict })
@@ -470,8 +296,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: ROVA's own answers", (
     Effect.gen(function*() {
       // 0000ZZ cannot exist: Dutch postcodes start at 1000.
       const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
-      const error = yield* Effect.flip((yield* collector).findAddresses(query))
-      assert.strictEqual(error._tag, "AddressNotFound")
+      // Through the host's latch (`ownAnswer`): stopped, unasked, once the host has stopped.
+      assert.strictEqual(yield* ownAnswer((yield* collector).findAddresses(query)), "AddressNotFound")
     }).pipe(Effect.provide(sdk)), 30_000)
 
   it.live("a unit that does not exist is not confirmed", () =>
@@ -481,10 +307,6 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: ROVA's own answers", (
       const query = yield* Effect.orDie(
         Address.toQuery({ postCode: sampled.input.postCode, houseNumber: sampled.input.houseNumber, addition: "ZZ9" })
       )
-      const outcome = yield* (yield* collector).findAddresses(query).pipe(
-        Effect.map(() => "found"),
-        Effect.catch((e) => Effect.succeed(e._tag))
-      )
-      assert.strictEqual(outcome, "AddressNotFound")
+      assert.strictEqual(yield* ownAnswer((yield* collector).findAddresses(query)), "AddressNotFound")
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
 })

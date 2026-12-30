@@ -162,7 +162,8 @@ export const toCollector = (entry: Entry, api: EntryApi, register: AddressRegist
     coverage: {
       served: entry.served,
       excluded: entry.excluded,
-      ...(entry.unlisted === undefined ? {} : { unlisted: entry.unlisted })
+      ...(entry.unlisted === undefined ? {} : { unlisted: entry.unlisted }),
+      ...(entry.uncarried === undefined ? {} : { uncarried: entry.uncarried })
     },
     findAddresses: (query) =>
       Option.match(Arr.head(entry.unlisted ?? []), {

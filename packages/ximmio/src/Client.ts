@@ -18,6 +18,7 @@ import { layer as configLayer, layerConfig, type Options, XimmioConfig } from ".
 import { isTransient, type UpstreamError } from "./errors.ts"
 import { fetchAddress, type FetchAddressError } from "./operations/fetchAddress.ts"
 import { type CalendarQuery, getCalendar, type GetCalendarError } from "./operations/getCalendar.ts"
+import { leftOutOf, rulesFor, widened, within } from "./operations/leftOut.ts"
 import { makeCaller } from "./operations/request.ts"
 import * as Retry from "./Retry.ts"
 import { Tenant, tenants } from "./Tenant.ts"
@@ -187,6 +188,8 @@ const splitOtherwise = (
  * One tenant as a `WasteCollector`: its id, name, coverage, credit and put-out rules come from the registry.
  * An address is Ximmio's rows as they are, unless they hold no unit the query names (`Collector.selectAddress`)
  * and the query has a letter or addition: then the unit Ximmio splits otherwise, if any (`splitOtherwise`).
+ * Schedules are Ximmio's as they are, plus the types the registry's `leftOut` says this home's year leaves out
+ * (see `operations/leftOut.ts`), asked over that whole year.
  */
 export const toCollector = (tenant: Tenant, api: TenantApi, register: AddressRegister.Interface): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(tenant.name, e))
@@ -224,8 +227,11 @@ export const toCollector = (tenant: Tenant, api: TenantApi, register: AddressReg
         return yield* Collector.notFoundFor(query)
       }).pipe(Effect.catchTags(upstream))
     },
-    schedules: (query) =>
-      api.getCalendar(query).pipe(
+    schedules: (query) => {
+      const rules = rulesFor(tenant, query)
+      const asked = rules.length === 0 ? query : { ...query, ...widened(query, rules) }
+      return api.getCalendar(asked).pipe(
+        Effect.map((schedules) => rules.length === 0 ? schedules : [...within(schedules, query), ...leftOutOf(schedules, rules)]),
         Effect.map(Arr.map(withPutOut(tenant))),
         Effect.catchTags({
           ...upstream,
@@ -233,6 +239,7 @@ export const toCollector = (tenant: Tenant, api: TenantApi, register: AddressReg
           InvalidParameters: (e) => Effect.die(e)
         })
       )
+    }
   }
 }
 

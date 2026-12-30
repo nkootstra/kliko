@@ -139,11 +139,14 @@ describe("a unit Kliko found: the form must send the resident to the page the or
  * assertion or the same-page check (or commenting either out) fails here, not only on a night a site changes.
  */
 describe("the live test wires the form checks in", () => {
-  const source = readFileSync(fileURLToPath(new URL("./live.test.ts", import.meta.url)), "utf8")
-  /** A top-level `const name = …` declaration's text, up to the next top-level line, without comment lines. */
-  const declaration = (name: string): string => {
-    const start = source.indexOf(`\nconst ${name} = `)
-    assert.isAtLeast(start, 0, `live.test.ts declares ${name}`)
+  /** The live test's two files: its assertions (`live.test.ts`) and its sampling (`liveClassify.ts`). */
+  const sources = { "live.test.ts": "", "liveClassify.ts": "" }
+  for (const file of ["live.test.ts", "liveClassify.ts"] as const) sources[file] = readFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), "utf8")
+  /** A top-level `const name = …` (or `export const`) declaration's text, up to the next top-level line, without comment lines. */
+  const declaration = (name: string, file: keyof typeof sources = "live.test.ts"): string => {
+    const source = sources[file]
+    const start = Math.max(source.indexOf(`\nconst ${name} = `), source.indexOf(`\nexport const ${name} = `))
+    assert.isAtLeast(start, 0, `${file} declares ${name}`)
     const rest = source.slice(start + 1)
     const end = rest.search(/\n(?:const|describe|export|interface|type|class|\/\*\*) /)
     return (end < 0 ? rest : rest.slice(0, end)).split("\n").filter((line) => !/^\s*\/\//.test(line)).join("\n")
@@ -156,20 +159,20 @@ describe("the live test wires the form checks in", () => {
   })
 
   it("sample computes the control by asking the form about a home Kliko found, never a fixed value", () => {
-    assert.match(declaration("sample"), /const control: Control = found === undefined[\s\S]*?: yield\* formKnows\(form, found\.input\)\.pipe\(/)
-    assert.match(declaration("sample"), /formControl: \[control\]/)
+    assert.match(declaration("sample", "liveClassify.ts"), /const control: Control = found === undefined[\s\S]*?: yield\* formKnows\(form, found\.input\)\.pipe\(/)
+    assert.match(declaration("sample", "liveClassify.ts"), /formControl: \[control\]/)
   })
 
   it("classify checks every found unit with a letter or addition against the oracle's own page", () => {
     assert.match(
-      declaration("classify"),
+      declaration("classify", "liveClassify.ts"),
       /if \(sampled\.hasSuffix\) \{[\s\S]*?if \(!samePage\(answer, site\.page\(postCode, house\)\)\) return "failed:/
     )
   })
 
   it("classify also checks that the form's page is the page Kliko reads (the SDK's own path for the unit)", () => {
     assert.match(
-      declaration("classify"),
+      declaration("classify", "liveClassify.ts"),
       /if \(sampled\.hasSuffix\) \{[\s\S]*?if \(source === null \|\| !samePage\(answer, Page\.pagePath\(source, key\)\)\) return "failed:/
     )
   })

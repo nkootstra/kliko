@@ -20,6 +20,7 @@ import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import * as References from "effect/References"
+import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { LiveSample } from "../testing/index.ts"
 
@@ -159,7 +160,7 @@ describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () 
   })
   const large = largeOf(ids)
 
-  it.effect("draws from the whole area, not its first 10,000 rows, in two requests a draw", () =>
+  it.effect("draws from the whole area, not its first 10,000 rows, counting it once and then one request a cell", () =>
     Effect.gen(function*() {
       const { client, seen } = yield* large
       const draws = yield* LiveSample.makeDraws(11)
@@ -170,7 +171,8 @@ describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () 
       assert.isTrue(quarters.every((n) => n > 25 && n < 75), `even over the area: ${quarters.join(", ")}`)
       assert.isTrue(new Set(rows).size > 190, "and hardly ever the same address")
       const drawn = yield* draws.drawn(LiveSample.areaKey({ code: "9999" }))
-      assert.strictEqual((yield* seen).length, 2 * drawn, "two requests per draw, no more")
+      // Each draw takes one index of the area's key per cell it tries, and asks for that cell; the count comes once.
+      assert.strictEqual((yield* seen).length, 1 + drawn, "one count for the sample, then one request per cell tried")
     }))
 
   it.effect("the same seed draws the same addresses", () =>
@@ -244,12 +246,31 @@ describe("LiveSample.tooFew", () => {
 })
 
 describe("LiveSample.randomAddresses", () => {
-  it.effect("draws the number of samples asked, one after another", () =>
+  it.effect("draws the number of samples asked, one after another, counting the area once", () =>
     Effect.gen(function*() {
       const { client, seen } = yield* pdok(100, () => plain)
       const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 6).pipe(Effect.provideService(HttpClient.HttpClient, client))
       assert.strictEqual(sampled.length, 6)
-      assert.strictEqual((yield* seen).length, 12, "two requests per sample")
+      const urls = yield* seen
+      assert.strictEqual(urls.length, 7, "one count, then one row per home")
+      assert.deepStrictEqual(urls.map((url) => url.searchParams.get("rows")), ["0", "1", "1", "1", "1", "1", "1"])
+    }))
+
+  it.effect("draws the same homes as a draw that counts the area each time", () =>
+    Effect.gen(function*() {
+      const numbered = (start: number): Doc => ({ ...plain, huisnummer: start + 1 })
+      const once = yield* pdok(1_000, numbered)
+      const sample = yield* LiveSample.randomAddresses({ code: "9999" }, 6, yield* LiveSample.makeDraws(3)).pipe(
+        Effect.provideService(HttpClient.HttpClient, once.client)
+      )
+      // The same seed, one draw at a time: each `randomAddress` counts the area for itself.
+      const each = yield* pdok(1_000, numbered)
+      const draws = yield* LiveSample.makeDraws(3)
+      const singles = yield* Effect.forEach(Arr.range(1, 6), () => LiveSample.randomAddress({ code: "9999" }, draws)).pipe(
+        Effect.provideService(HttpClient.HttpClient, each.client)
+      )
+      assert.deepStrictEqual(sample, Arr.getSomes(singles))
+      assert.strictEqual((yield* each.seen).length, 12)
     }))
 
   /** The `n`th row asked for (from 1) is empty while `empty(n)`, else a home. */
@@ -277,7 +298,7 @@ describe("LiveSample.randomAddresses", () => {
       const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 20).pipe(Effect.provideService(HttpClient.HttpClient, client))
       assert.strictEqual(sampled.length, 20)
       assert.isTrue(Arr.every(sampled, (s) => s.input.postCode === "0000ZZ"))
-      assert.strictEqual((yield* seen).length, 29 * 2)
+      assert.strictEqual((yield* seen).length, 1 + 29, "one count, then one row per draw")
     }))
 
   it.effect("meets the count with its last allowed draw: samples x DRAWS_PER_SAMPLE draws in all", () =>
@@ -286,7 +307,7 @@ describe("LiveSample.randomAddresses", () => {
       const { client, seen } = yield* pdok(100, emptyWhile((n) => n <= 3))
       const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(Effect.provideService(HttpClient.HttpClient, client))
       assert.strictEqual(sampled.length, 3)
-      assert.strictEqual((yield* seen).length, 3 * LiveSample.DRAWS_PER_SAMPLE * 2, "six draws of two requests")
+      assert.strictEqual((yield* seen).length, 1 + 3 * LiveSample.DRAWS_PER_SAMPLE, "one count, then six rows")
     }))
 
   it.effect("fails with SampleShort, counts alone, when the draws run out one address short", () =>
@@ -294,7 +315,7 @@ describe("LiveSample.randomAddresses", () => {
       const { client, seen } = yield* pdok(100, emptyWhile((n) => n <= 4))
       const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
       assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: 3, got: 2, failed: 0, empty: 4 }))
-      assert.strictEqual((yield* seen).length, 12, "never more than six draws")
+      assert.strictEqual((yield* seen).length, 1 + 6, "one count, and never more than six draws")
     }))
 
   it.effect("counts failed draws apart, waiting FAILED_DRAW_PAUSE before each draw after one, and fails when PDOK fails every one", () =>
@@ -322,12 +343,35 @@ describe("LiveSample.randomAddresses", () => {
     }))
 
 
-  // Run straight under the TestClock: a pause after an empty draw would hang it.
-  it.effect("fails on an area with no addresses at all, drawing again at once after each empty draw", () =>
+  it.effect("keeps a count that answered when the draw's row fails: the redraw after the pause asks for its row alone", () =>
     Effect.gen(function*() {
-      const { client } = yield* pdok(0, () => plain)
+      const urls: Array<URL> = []
+      // The count answers, the first row fails with a 500, everything after answers.
+      const client = HttpClient.make((request, url) =>
+        Effect.sync(() => {
+          urls.push(url)
+          const status = urls.length === 2 ? 500 : 200
+          const docs = url.searchParams.get("rows") === "0" ? [] : [plain]
+          const body = JSON.stringify({ response: { numFound: 100, start: 0, docs } })
+          return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
+        })
+      )
+      const fiber = yield* LiveSample.randomAddresses({ code: "9999" }, 2).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.forkChild)
+      yield* settle
+      yield* TestClock.adjust(LiveSample.FAILED_DRAW_PAUSE)
+      yield* settle
+      const sampled = yield* Fiber.join(fiber)
+      assert.strictEqual(sampled.length, 2)
+      assert.deepStrictEqual(urls.map((url) => url.searchParams.get("rows")), ["0", "1", "1", "1"], "one count, the failed row, then a row per home")
+    }))
+
+  // Run straight under the TestClock: a pause after an empty draw would hang it.
+  it.effect("fails on an area with no addresses at all, drawing again at once after each empty draw, and counts it once", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(0, () => plain)
       const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 2).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
       assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: 2, got: 0, failed: 0, empty: 4 }))
+      assert.strictEqual((yield* seen).length, 1, "the count says none: no draw after it asks again")
     }))
 
   it.effect("asks nothing for no samples", () =>
@@ -336,6 +380,94 @@ describe("LiveSample.randomAddresses", () => {
       assert.deepStrictEqual(yield* LiveSample.randomAddresses({ code: "9999" }, 0).pipe(Effect.provideService(HttpClient.HttpClient, client)), [])
       assert.strictEqual((yield* seen).length, 0)
     }))
+
+  /**
+   * What a draw comes to: a home, a row without a postcode, or a 500 (at its count while the area has none, else at its
+   * row). A refusal (403, 429) is left out on purpose: it ends the sample at once and sets the file's refusal, and the
+   * refusal tests below cover it.
+   */
+  const Outcome = Schema.Literals(["ok", "empty", "fail"])
+  type Outcome = typeof Outcome.Type
+
+  /** `randomAddresses` as its contract says, over the draws' outcomes: the counts it ends with and the pauses it waits. */
+  const expected = (samples: number, outcomeOf: (draw: number) => Outcome) => {
+    const so = { got: 0, failed: 0, empty: 0, pauses: 0, requests: 0 }
+    let lastFailed = false
+    // The area is counted until a count answers, and never again in the sample.
+    let counted = false
+    while (so.got < samples && so.got + so.failed + so.empty < samples * LiveSample.DRAWS_PER_SAMPLE) {
+      if (lastFailed) so.pauses += 1
+      const outcome = outcomeOf(so.got + so.failed + so.empty)
+      so.requests += counted || outcome === "fail" ? 1 : 2
+      if (outcome !== "fail") counted = true
+      if (outcome === "ok") so.got += 1
+      if (outcome === "empty") so.empty += 1
+      if (outcome === "fail") so.failed += 1
+      lastFailed = outcome === "fail"
+    }
+    return so
+  }
+
+  it.effect.prop(
+    "returns every address asked for or fails with SampleShort, within samples x DRAWS_PER_SAMPLE draws, pausing after each failed draw that is drawn again",
+    {
+      samples: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })),
+      script: Schema.Array(Outcome).check(Schema.isMaxLength(20)),
+      // The outcome of every draw past the script: a PDOK down or empty for good, or answering again.
+      rest: Outcome
+    },
+    ({ samples, script, rest }) =>
+      Effect.gen(function*() {
+        const outcomeOf = (draw: number): Outcome => script[draw] ?? rest
+        const asked = { draws: 0, requests: 0 }
+        const client = HttpClient.make((request, url) =>
+          Effect.sync(() => {
+            asked.requests += 1
+            // A count (no rows) that fails ends its draw; one that answers leads to the draw's row, which ends it.
+            const counting = url.searchParams.get("rows") === "0"
+            const outcome = outcomeOf(asked.draws)
+            if (!counting || outcome === "fail") asked.draws += 1
+            const status = outcome === "fail" ? 500 : 200
+            const docs = counting ? [] : [outcome === "empty" ? { huisnummer: 1 } : plain]
+            const body = JSON.stringify({ response: { numFound: 100, start: 0, docs } })
+            return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
+          })
+        )
+        const fiber = yield* LiveSample.randomAddresses({ code: "9999" }, samples, yield* LiveSample.makeDraws(7)).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.exit,
+          Effect.forkChild
+        )
+        // Moves the clock to each pause as the sample reaches it (the fake's answers are read through real promises),
+        // until the sample ends: the time it took, and every pause it waited.
+        const waited: Array<number> = []
+        let turns = 0
+        while (fiber.pollUnsafe() === undefined && turns < 100_000) {
+          turns += 1
+          const { timestamp, sleeps } = yield* TestClock.testClockWith((clock) => Effect.sync(() => clock.stateUnsafe()))
+          const next = sleeps[0]
+          if (next === undefined) yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)))
+          else {
+            waited.push(next[0] - timestamp)
+            yield* TestClock.adjust(Duration.millis(next[0] - timestamp))
+          }
+        }
+        const exit = yield* Fiber.join(fiber)
+        const want = expected(samples, outcomeOf)
+        assert.deepStrictEqual(waited, Array.from({ length: want.pauses }, () => Duration.toMillis(LiveSample.FAILED_DRAW_PAUSE)), "one pause per failed draw drawn again, none after the last")
+        assert.isAtMost(asked.draws, samples * LiveSample.DRAWS_PER_SAMPLE)
+        assert.deepStrictEqual(asked, { draws: want.got + want.failed + want.empty, requests: want.requests })
+        if (want.got === samples) {
+          assert.isTrue(Exit.isSuccess(exit))
+          assert.strictEqual(Exit.isSuccess(exit) ? exit.value.length : -1, samples, "never fewer homes than asked")
+        } else {
+          assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: samples, got: want.got, failed: want.failed, empty: want.empty }))
+          assert.isBelow(want.got, samples)
+        }
+      }),
+    // Each run turns the scheduler until the sample ends (real promises): 40 runs keep it near a second on CI.
+    { arbitrary: { runs: 40 } }
+  )
 })
 
 describe("LiveSample.someAddress", () => {
@@ -409,27 +541,26 @@ describe("LiveSample: PDOK refusing us (403, 429) ends the sample at once", () =
       : e)
 
   for (const status of [403, 429]) {
-    it.effect(`randomAddresses: a ${status} at a count is never drawn again; SampleShort and the draws line carry the status, never the URL`, () =>
+    it.effect(`randomAddresses: a ${status} at a row is never drawn again; SampleShort and the draws line carry the status, never the URL`, () =>
       fresh(withReport((file) =>
         Effect.gen(function*() {
-          // Two homes drawn (four requests), then PDOK refuses the next count.
-          const { exit, asked } = yield* sampleOf((n) => n <= 4 ? 200 : status)
-          assert.strictEqual(asked, 5, "nothing asked after the refusal")
+          // The count and two homes (three requests), then PDOK refuses the next row.
+          const { exit, asked } = yield* sampleOf((n) => n <= 3 ? 200 : status)
+          assert.strictEqual(asked, 4, "nothing asked after the refusal")
           assert.deepStrictEqual(shortOf(exit), Option.some([5, 2, 1, 0, status]))
           const line = readFileSync(file, "utf8")
-          assert.deepStrictEqual(JSON.parse(line), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: 100, drawn: 2, refused: status })
+          assert.deepStrictEqual(JSON.parse(line), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: 100, drawn: 3, refused: status })
           assert.notInclude(line, "http")
         }))))
 
-    it.effect(`randomAddresses: a ${status} at the row request ends the sample the same way`, () =>
+    it.effect(`randomAddresses: a ${status} at the count ends the sample the same way`, () =>
       fresh(withReport((file) =>
         Effect.gen(function*() {
-          // The count answers, the row it picked is refused.
-          const { exit, asked } = yield* sampleOf((n) => n === 1 ? 200 : status)
-          assert.strictEqual(asked, 2, "nothing asked after the refusal")
+          const { exit, asked } = yield* sampleOf(() => status)
+          assert.strictEqual(asked, 1, "nothing asked after the refusal")
           assert.deepStrictEqual(shortOf(exit), Option.some([5, 0, 1, 0, status]))
-          // No draw completed, so no count is known (-1, as `reportDraws` says).
-          assert.deepStrictEqual(JSON.parse(readFileSync(file, "utf8")), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: -1, drawn: 1, refused: status })
+          // No count answered (-1, as `reportDraws` says), and no draw took an index.
+          assert.deepStrictEqual(JSON.parse(readFileSync(file, "utf8")), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: -1, drawn: 0, refused: status })
         }))))
 
     it.effect(`someAddress: a ${status} is not retried, and fails with its status`, () =>
@@ -619,13 +750,17 @@ describe("recheckSample: rounds of 30 until 30 homes with a calendar", () => {
       assert.strictEqual(LiveSample.nextYearVerdict({ asked: 60, ...tally }, "recheck"), "pass")
     }))
 
-  it.effect("adds counts by tag across rounds, tag by tag", () =>
+  it.effect("adds counts by type across rounds, type by type, in stoppedTypes alone", () =>
     Effect.gen(function*() {
-      const rounds = [{ PACKAGES: 2 }, { PACKAGES: 1, PAPER: 1 }]
+      const rounds: Array<Readonly<Record<string, number>>> = [{ PACKAGES: 2 }, { PACKAGES: 1, PAPER: 1 }]
       const draw = (n: number) =>
-        Effect.sync(() => ({ tried: n, nextYear: 15, thisYearOnly: 0, stopped: rounds.shift() ?? {} }))
+        Effect.sync(() => ({ tried: n, nextYear: 15, thisYearOnly: 0, stoppedTypes: rounds.shift() ?? {} }))
       const tally = yield* LiveSample.recheckSample(draw)
-      assert.deepStrictEqual(tally.stopped, { PACKAGES: 3, PAPER: 1 })
+      assert.deepStrictEqual(tally.stoppedTypes, { PACKAGES: 3, PAPER: 1 })
+      // Any other field holds a count or a list, never counts by type.
+      const other = (n: number) => Effect.succeed({ tried: n, nextYear: 15, thisYearOnly: 0, stopped: { PACKAGES: 1 } })
+      // @ts-expect-error: counts by type outside stoppedTypes
+      assert.isDefined(LiveSample.recheckSample(other))
     }))
 
   it.effect("stops at 90 addresses, and too few homes then fails", () =>
@@ -820,5 +955,148 @@ describe("LiveSample.parseSeed and runSeed", () => {
     Effect.gen(function*() {
       const seed = yield* LiveSample.runSeed.pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({})))
       assert.isTrue(Number.isInteger(seed) && seed >= 1 && seed <= LiveSample.MAX_SEED)
+    }))
+})
+
+describe("LiveSample.firstLimit: the first sample's limit grows with the sample", () => {
+  it("keeps the nightly's 180 s for six homes and fewer", () => {
+    assert.strictEqual(LiveSample.firstLimit(6), 180_000)
+    assert.strictEqual(LiveSample.firstLimit(4), 180_000)
+    assert.strictEqual(LiveSample.firstLimit(1), 180_000)
+  })
+
+  it("gives an admission sample 30 s a home: 100 homes get 50 minutes, not 3", () => {
+    assert.strictEqual(LiveSample.firstLimit(30), 900_000)
+    assert.strictEqual(LiveSample.firstLimit(100), 3_000_000)
+  })
+
+  it("keeps a longer nightly limit for six homes, and that nightly time a home beyond: Circulus's 300 s, Afvalhulp's 900 s", () => {
+    assert.strictEqual(LiveSample.firstLimit(6, 300_000), 300_000)
+    assert.strictEqual(LiveSample.firstLimit(4, 300_000), 300_000)
+    assert.strictEqual(LiveSample.firstLimit(30, 300_000), 1_500_000)
+    assert.strictEqual(LiveSample.firstLimit(100, 300_000), 5_000_000)
+    assert.strictEqual(LiveSample.firstLimit(6, 900_000), 900_000)
+    assert.strictEqual(LiveSample.firstLimit(30, 900_000), 4_500_000)
+    assert.strictEqual(LiveSample.firstLimit(100, 900_000), 15_000_000)
+  })
+})
+
+describe("LiveSample.judgeEach: two homes at a time, where a live test judged two at a time before", () => {
+  it.effect("judges two at once, hands over each as it is judged, and keeps the homes' order", () =>
+    Effect.gen(function*() {
+      const seen: Array<ReadonlyArray<number>> = []
+      // Home 0 takes 20 s, homes 1 to 3 take 10 s: two at a time, all four are judged by 30 s, not 50 s.
+      const fiber = yield* Effect.forkChild(
+        LiveSample.judgeEach([0, 1, 2, 3], (home) => Effect.as(Effect.sleep(home === 0 ? 20_000 : 10_000), home), (o) => [...o], (sofar) => seen.push(sofar), 2)
+      )
+      yield* TestClock.adjust(10_000)
+      assert.deepStrictEqual(seen.at(-1), [1], "at 10 s the second home is judged while the first is still in hand")
+      yield* TestClock.adjust(20_000)
+      assert.deepStrictEqual(yield* Fiber.join(fiber), [0, 1, 2, 3])
+      assert.deepStrictEqual(seen, [[], [1], [0, 1], [0, 1, 2], [0, 1, 2, 3]])
+    }))
+
+  it.effect("hands over the homes judged, never the whole draw, so a cut-off tally adds up", () =>
+    Effect.gen(function*() {
+      const seen: Array<{ readonly tried: number; readonly withSuffix: number; readonly homes: ReadonlyArray<string> }> = []
+      // The first home takes longest, so the homes judged are not the first ones drawn.
+      const drawn = [{ id: "a", hasSuffix: true, takes: 20_000 }, { id: "b", hasSuffix: false, takes: 10_000 }, { id: "c", hasSuffix: true, takes: 20_000 }]
+      const fiber = yield* Effect.forkChild(
+        LiveSample.judgeEach(
+          drawn,
+          (home) => Effect.as(Effect.sleep(home.takes), "nextYear"),
+          (outcomes, judged) => ({ tried: outcomes.length, withSuffix: judged.filter((x) => x.hasSuffix).length, homes: judged.map((x) => x.id) }),
+          (sofar) => seen.push(sofar),
+          2
+        )
+      )
+      yield* TestClock.adjust(10_000)
+      assert.deepStrictEqual(seen, [{ tried: 0, withSuffix: 0, homes: [] }, { tried: 1, withSuffix: 0, homes: ["b"] }])
+      yield* TestClock.adjust(20_000)
+      assert.deepStrictEqual(yield* Fiber.join(fiber), { tried: 3, withSuffix: 2, homes: ["a", "b", "c"] })
+    }))
+
+  it.effect("one at a time by default, as Opzet's and Ximmio's samples judge", () =>
+    Effect.gen(function*() {
+      const seen: Array<ReadonlyArray<number>> = []
+      const fiber = yield* Effect.forkChild(
+        LiveSample.judgeEach([0, 1], (home) => Effect.as(Effect.sleep(10_000), home), (o) => [...o], (sofar) => seen.push(sofar))
+      )
+      yield* TestClock.adjust(10_000)
+      assert.deepStrictEqual(seen, [[], [0]])
+      yield* TestClock.adjust(10_000)
+      assert.deepStrictEqual(yield* Fiber.join(fiber), [0, 1])
+    }))
+})
+
+describe("LiveSample.firstSample: a first sample cut off writes how far it got, marked incomplete, and fails", () => {
+  type Outcome = "nextYear" | "thisYearOnly"
+  /** Every tenth home has this year only; the rest next year. */
+  const outcomeOf = (home: number): Outcome => home % 10 === 9 ? "thisYearOnly" : "nextYear"
+  const tallyOf = (outcomes: ReadonlyArray<Outcome>) => ({
+    tried: outcomes.length,
+    nextYear: outcomes.filter((o) => o === "nextYear").length,
+    thisYearOnly: outcomes.filter((o) => o === "thisYearOnly").length
+  })
+  /** A sample of `asked` homes, each judged in `perHome` milliseconds, as a live test's `sample` judges them. */
+  const sampleOf = (asked: number, perHome: number) => (progress: (sofar: ReturnType<typeof tallyOf>) => void) =>
+    LiveSample.judgeEach(Arr.range(0, asked - 1), (home) => Effect.as(Effect.sleep(perHome), outcomeOf(home)), tallyOf, progress)
+  const run = (asked: number, perHome: number, lines: Array<Record<string, unknown>>) =>
+    LiveSample.firstSample(asked, LiveSample.firstLimit(asked), sampleOf(asked, perHome), (line) => lines.push(line))
+
+  it.effect("a 100-home admission sample at 25 s a home finishes and writes no incomplete line", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      // 2,500 s in all: far past the old fixed 180 s, within 100 × 30 s.
+      const fiber = yield* Effect.forkChild(run(100, 25_000, lines))
+      yield* TestClock.adjust(LiveSample.firstLimit(100))
+      const tally = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(tally, { tried: 100, nextYear: 90, thisYearOnly: 10 })
+      assert.deepStrictEqual(lines, [])
+    }))
+
+  it.effect("cut off at its limit, it writes the homes judged so far, never the one in hand, and still fails", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      // 45 s a home: 66 homes judged by 3,000 s, the 67th half done.
+      const fiber = yield* Effect.forkChild(run(100, 45_000, lines))
+      yield* TestClock.adjust(LiveSample.firstLimit(100))
+      const error = yield* Effect.flip(Fiber.join(fiber))
+      assert.isTrue(Cause.isTimeoutError(error), "the test fails at the limit")
+      assert.deepStrictEqual(lines, [{
+        tried: 0,
+        failed: ["stopped: timeout"],
+        incomplete: "timeout",
+        asked: 100,
+        sofar: { tried: 66, nextYear: 60, thisYearOnly: 6 }
+      }])
+    }))
+
+  it.effect("the nightly's six homes are cut off at 180 s, as before", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      const fiber = yield* Effect.forkChild(run(6, 40_000, lines))
+      yield* TestClock.adjust(179_999)
+      assert.deepStrictEqual(lines, [], "still running just before 180 s")
+      yield* TestClock.adjust(1)
+      yield* Effect.flip(Fiber.join(fiber))
+      assert.deepStrictEqual(lines.map((line) => [line["incomplete"], line["sofar"]]), [["timeout", { tried: 4, nextYear: 4, thisYearOnly: 0 }]])
+    }))
+
+  it.effect("PDOK refusing the draws: its status in fixed words, and no counts, since no home was drawn", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      const refused = new LiveSample.SampleShort({ wanted: 6, got: 2, failed: 1, empty: 0, refused: 429 })
+      yield* Effect.flip(LiveSample.firstSample(6, LiveSample.firstLimit(6), () => Effect.fail(refused), (line) => lines.push(line)))
+      assert.deepStrictEqual(lines, [{ tried: 0, failed: ["stopped: SampleShort HTTP 429"], incomplete: "SampleShort HTTP 429", asked: 6 }])
+    }))
+
+  it.effect("interrupted (the test's own timeout), it writes how far it got", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      const fiber = yield* Effect.forkChild(run(100, 10_000, lines))
+      yield* TestClock.adjust(25_000)
+      yield* Fiber.interrupt(fiber)
+      assert.deepStrictEqual(lines, [{ tried: 0, failed: ["stopped: interrupted"], incomplete: "interrupted", asked: 100, sofar: { tried: 2, nextYear: 2, thisYearOnly: 0 } }])
     }))
 })

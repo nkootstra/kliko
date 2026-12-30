@@ -186,6 +186,21 @@ const ENTRY = new RegExp(
 const DATE = new RegExp(DATE_SPAN, "g")
 const TITLE_ATTRIBUTE = /\btitle=["']([^"']*)["']/
 
+/** A heading with only the house number and postcode (`De Afvalwijzer - 1 0000ZZ`), no street and no town. */
+const BARE_TITLE = /^De Afvalwijzer\s*-\s*\d{1,5}\S* \d{4} ?[A-Z]{2}$/
+
+/**
+ * Why a heading cannot be read, in fixed words. A heading with neither street nor town is told apart (seen in
+ * Tynaarlo, 17 and 24 December 2026), and whether its page has any day: either way it stays unreadable, never
+ * "no pickups" or "not found".
+ */
+const unreadHeading = (title: string, html: string): string =>
+  !BARE_TITLE.test(clean(title))
+    ? "the page heading is not in the expected form"
+    : (html.match(DATE) ?? []).length === 0
+    ? "the page heading names no street and no town and the page has no calendar"
+    : "the page heading names no street and no town"
+
 /** The page's parts, still as text, in the encoded form of {@link Page}. */
 const extract = (html: string, options: SchemaAST.ParseOptions) =>
   Effect.gen(function*() {
@@ -194,7 +209,7 @@ const extract = (html: string, options: SchemaAST.ParseOptions) =>
       onSome: (text) => Effect.succeed(text)
     })
     const heading = yield* Option.match(readHeading(title), {
-      onNone: () => Effect.fail(invalid("the page heading is not in the expected form", undefined, options)),
+      onNone: () => Effect.fail(invalid(unreadHeading(title, html), undefined, options)),
       onSome: Effect.succeed
     })
     const entries = yield* Effect.forEach(Arr.fromIterable(html.matchAll(SECTION)), (section) => {

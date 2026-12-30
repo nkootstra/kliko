@@ -13,21 +13,23 @@
  * One exception: a stream the registry says a year leaves out for some homes
  * (`leftOut`) is returned as unresolved, see {@link leftOutOf}.
  *
- * Each call opens its own session, looks the address up again, sends the form
- * and confirms the result page names the address sent (see
- * `findAddresses.ts`), so the days are always those of the address asked for.
+ * The page is the one the lookup has just read, if that was in the last 30
+ * seconds (see `pages.ts`). Otherwise the call opens its own session, looks the
+ * address up again and sends the form. Either way the result page was confirmed
+ * to name the address sent (see `findAddresses.ts`), so the days are always
+ * those of the address asked for.
  */
 import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, unresolvedSchedule } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
-import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import type { UpstreamError } from "../errors.ts"
 import type { Registry } from "../Registry.ts"
 import type { Year } from "../schemas/Page.ts"
 import * as OmrinPickupType from "../schemas/PickupType.ts"
-import { enter, keyFromId } from "./findAddresses.ts"
-import type { Sessions } from "./session.ts"
+import { keyFromId } from "./findAddresses.ts"
+import type { Pages } from "./pages.ts"
 
 export type SchedulesError = InvalidParameters | UpstreamError
 
@@ -101,7 +103,7 @@ export const leftOutOf = (
  * The pickups for an address between two dates (inclusive), grouped by type.
  * Days Omrin has not published are simply absent.
  */
-export const schedules = (sessions: Sessions, leftOut: Registry["leftOut"]) =>
+export const schedules = (pages: Pages, leftOut: Registry["leftOut"]) =>
   Effect.fn("Omrin.schedules")(function*(
     query: Collector.ScheduleQuery
   ): Effect.fn.Return<ReadonlyArray<PickupSchedule>, SchedulesError> {
@@ -110,18 +112,13 @@ export const schedules = (sessions: Sessions, leftOut: Registry["leftOut"]) =>
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
     }
     const key = yield* keyFromId(query.addressId)
-    const entered = yield* Effect.flatMap(sessions, (session) => enter(session, key))
-    // Found before, so a home Omrin no longer knows is not "no pickups": the calendar can't be read.
-    if (Option.isNone(entered)) {
-      return yield* new UpstreamDecodeError({ operation: "result", issue: "Omrin no longer knows this address", reason: "addressGone" })
-    }
-    const result = toSchedules(entered.value.calendar.years, query)
+    const { calendar, lookup } = yield* pages.get(key)
+    const result = toSchedules(calendar.years, query)
     const unknown = Arr.filter(result, (s) => PickupType.PickupType.guards.Unknown(s.type))
     if (Arr.isReadonlyArrayNonEmpty(unknown)) {
       yield* Effect.logDebug("omrin streams without a rule").pipe(
         Effect.annotateLogs({ types: Arr.map(unknown, (s) => PickupType.key(s.type)).join(", ") })
       )
     }
-    const { calendar, lookup } = entered.value
     return [...result, ...leftOutOf(calendar.years, lookup.city, leftOut, query)]
   })

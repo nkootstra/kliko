@@ -161,7 +161,8 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
       starts: Arr.map(entry.starts, (s): Collector.Start =>
         s.previous === undefined
           ? { municipality: s.municipality, firstDay: s.firstDay }
-          : { municipality: s.municipality, firstDay: s.firstDay, previous: s.previous })
+          : { municipality: s.municipality, firstDay: s.firstDay, previous: s.previous }),
+      ...(entry.treeDayOnly === undefined ? {} : { treeDayOnly: entry.treeDayOnly })
     },
     attribution: entry.attribution,
     findAddresses: (query) =>

@@ -219,3 +219,50 @@ describe("failures", () => {
       assert.notInclude(result, "blocked")
     }))
 })
+
+/**
+ * Capelle aan den IJssel: the owner's decision of 24 December 2026 lets an empty calendar Irado gives for an address
+ * it knows read as "no kerbside pickups" there. Nothing else may: an address Irado does not know, an outage and an
+ * answer Kliko cannot read stay "not found" or "unavailable" at Capelle's own collector.
+ */
+describe("Capelle aan den IJssel", () => {
+  const capelle = Effect.map(Effect.service(Irado), (api) => toCollector(Registry.entries.find((e) => e.id === "irado-capelle") ?? Registry.entries[0], api))
+  const range = { from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-12-31") }
+  const asked = (replies: ReadonlyArray<Reply>) =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer } = yield* scripted(replies)
+      return yield* Effect.gen(function*() {
+        const c = yield* capelle
+        assert.strictEqual(c.id, "irado-capelle")
+        const [address] = yield* c.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
+        const schedules = yield* c.schedules({ addressId: address.id, ...range })
+        return schedules.length === 0 ? "no pickups" : "pickups"
+      }).pipe(
+        Effect.catchTags({ AddressNotFound: (e) => Effect.succeed(e._tag), CollectorUnavailable: (e) => Effect.succeed(`${e._tag}: ${e.detail}`) }),
+        Effect.provide(layer)
+      )
+    })
+
+  it.effect("an address Irado knows with an empty calendar has no pickups", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* asked([calendarWith([])]), "no pickups")
+    }))
+
+  it.effect("an address Irado does not know is not found, never 'no pickups'", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* asked([{ json: { valid: false } }]), "AddressNotFound")
+    }))
+
+  it.effect("an outage is unavailable, never 'no pickups'", () =>
+    Effect.gen(function*() {
+      assert.match(yield* asked([{ text: "busy", status: 503 }]), /^CollectorUnavailable: /)
+      assert.match(yield* asked([{ transportError: true }]), /^CollectorUnavailable: /)
+    }))
+
+  it.effect("an answer Kliko cannot read is unavailable, never 'no pickups'", () =>
+    Effect.gen(function*() {
+      assert.match(yield* asked([{ text: "<html><title>Access denied</title></html>" }]), /^CollectorUnavailable: .*unreadable response/)
+      assert.match(yield* asked([{ json: { valid: true, calendar_data: { pickups: [1] } } }]), /^CollectorUnavailable: .*unreadable response/)
+    }))
+})

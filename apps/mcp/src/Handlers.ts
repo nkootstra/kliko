@@ -1,7 +1,8 @@
 /**
  * Tool handlers: pick the address (given, or the owner's default), ask the
  * `Calendar`, shape the answer. Every failure becomes a `ToolFailure` the
- * model can act on; provider payloads and stack traces never leave the Worker.
+ * model can act on, a defect too (`guarded`); provider payloads and stack
+ * traces never leave the Worker.
  */
 import {
   Address,
@@ -9,6 +10,7 @@ import {
   Collector,
   type CollectorUnavailable,
   type FailureReason,
+  type InvalidParameters,
   type Municipality,
   outTheEveningBefore,
   type Pickup,
@@ -19,12 +21,16 @@ import {
   type UpcomingPickup
 } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
-import { Caller, CurrentCaller } from "./Caller.ts"
+import { Admission, Caller, CurrentCaller } from "./Caller.ts"
+import { markDefect } from "./CallLog.ts"
 import { Settings } from "./Settings.ts"
 import { KlikoTools, type ResolvedAddress, type ToolFailure, type ToolPickup, type ToolGap, type ToolUnresolved } from "./Tools.ts"
 
@@ -73,6 +79,11 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
     "Kliko does not know whether this home has kerbside pickups. Early in the year this collector may not list " +
     "the year's collection days yet, and the home may also have no kerbside collection at all (shared containers, " +
     "for example). Tell the resident to check with the collector. Never say nothing is collected.",
+  no_bin_day_confirmed:
+    "Kliko can confirm no regular bin day ahead for this address. Other days the collector lists, such as a " +
+    "Christmas-tree day, are in pickups; one of a type Kliko does not know may be a bin. The bin days may not be " +
+    "published yet, or the home may have no kerbside bins. Never say nothing goes out and never guess a day: tell " +
+    "the resident to check with the collector.",
   no_further_days:
     "The collector's calendar for this address runs on past the last day it lists for this collection, if it lists any. " +
     "The days it does list hold, also any outside this answer. After the last one Kliko does not know whether the collection goes on, " +
@@ -83,8 +94,15 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
 /** How an `empty_in_january` schedule is named: every collection at the address, not a type of its own. */
 const EMPTY_IN_JANUARY_LABEL = { en: "collection days for this address", nl: "ophaaldagen" }
 
+/** How a `no_bin_day_confirmed` schedule is named: the address's bins, not a type of its own. */
+const NO_BIN_DAY_LABEL = { en: "bin collection days for this address", nl: "ophaaldagen van de containers" }
+
 export const toToolUnresolved = (schedule: UnresolvedSchedule): ToolUnresolved => {
-  const label = schedule.reason === "empty_in_january" ? EMPTY_IN_JANUARY_LABEL : PickupType.label(schedule.type)
+  const label = schedule.reason === "empty_in_january"
+    ? EMPTY_IN_JANUARY_LABEL
+    : schedule.reason === "no_bin_day_confirmed"
+    ? NO_BIN_DAY_LABEL
+    : PickupType.label(schedule.type)
   return {
     type: PickupType.key(schedule.type),
     label: label.en,
@@ -197,6 +215,19 @@ const noData = "Kliko has no data for these days"
 const unreadable = (collector: string) => `Kliko cannot read ${collector}'s calendar for this address`
 const toItsOwn = (collector: string) => `Trying again will not help; point the user to ${collector}'s own calendar.`
 
+/**
+ * A unit the collector gives other days than its bare house number (`unitUnclear`): Kliko cannot tell which apply,
+ * so it shows neither, and sends the resident to the collector itself, not to its online calendar, which shows one of
+ * the two. Never "not found", never "no pickups".
+ */
+const unitUnclear = (collector: string) =>
+  `${collector}'s calendar gives this home (a house number with a letter or addition) other days than the same ` +
+  "house number without them, and Kliko cannot tell which days are right"
+const askUnit = (collector: string) =>
+  `Trying again will not help. Don't give the user either set of days, and never say nothing is collected there or ` +
+  `that the address is unknown. Tell the user to ask ${collector} itself which days apply to their home. The user ` +
+  `can report it at ${atIssues}.`
+
 /** A gap as the model reads it: never "nothing is collected" on its days. */
 const gapMessage = (gap: Calendar.Gap): string =>
   Calendar.Gap.$match(gap, {
@@ -219,6 +250,8 @@ const gapMessage = (gap: Calendar.Gap): string =>
       error.transient
         ? `${noData} right now: ${collector}'s calendar could not be reached. Never say nothing is collected; ask again ` +
           "in a few minutes."
+        : error.reason === "unitUnclear"
+        ? `${noData}: ${unitUnclear(collector)}. ${askUnit(collector)}`
         // Lasting (BurgerPortaal's empty calendar: shared containers or not published yet, Kliko can't tell; an
         // answer Kliko cannot read): asking again will not help.
         : `${noData}: ${unreadable(collector)}. Never say nothing is collected. ${toItsOwn(collector)} The user can ` +
@@ -279,7 +312,11 @@ export const noNextWhileDown = (next: Option.Option<unknown>, answer: Calendar.A
 
 /** What to do about days whose collector could not answer: the issues link is in the gap's message already. */
 const unavailableHint = ({ error }: { readonly error: CollectorUnavailable }) =>
-  error.transient ? "Ask again in a few minutes." : "Trying again will not help; tell the user as the message says."
+  error.transient
+    ? "Ask again in a few minutes."
+    : error.reason === "unitUnclear"
+    ? `Trying again will not help; tell the user as the message says, and ask ${error.collector} itself which days apply.`
+    : "Trying again will not help; tell the user as the message says."
 
 /** What to do about a gap in a range question. */
 const gapHint = (gap: Calendar.Gap): string =>
@@ -309,11 +346,13 @@ export const collectsToday = (at: Calendar.Located): string | null =>
 
 /**
  * What a calendar that lists some collections only leaves out, for every answer about an address there: the located
- * collector's note, and the next collector's for the days after a switch, when the answer reaches them.
+ * collector's note, the next collector's for the days after a switch, when the answer reaches them, and the notes of
+ * collections the calendar does not carry for this home (`Calendar.uncarried`, the answer's own when there is one).
  */
 export const partialOf = (
   at: Calendar.Located,
-  answer?: Calendar.Answer
+  answer?: Calendar.Answer,
+  uncarried: ReadonlyArray<string> = answer?.uncarried ?? []
 ): { readonly partial_calendar?: string } => {
   const after = Option.flatMap(Option.fromNullishOr(answer), (a) => a.nextPartial)
   const notes = Arr.dedupe([
@@ -321,7 +360,8 @@ export const partialOf = (
     ...Option.match(after, {
       onNone: () => [],
       onSome: ({ collector, from, note }) => [at.partial?.note === note ? note : `From ${from} (${collector}): ${note}`]
-    })
+    }),
+    ...uncarried
   ])
   return Arr.isReadonlyArrayNonEmpty(notes) ? { partial_calendar: Arr.join(notes, " ") } : {}
 }
@@ -372,6 +412,19 @@ const tooMany = failure(
   `Trying again will not help; point the user to the collector's own calendar. The user can report it at ${atIssues}.`
 )
 
+const UNIT_PARTS = "12A-2 is house_number 12, house_letter A, addition 2; leave out a part the address does not have."
+
+/** An address part that failed Kliko's check, named as the tool's own parameter, never by the schema's internal name. */
+const invalidAddress: { readonly [K in NonNullable<InvalidParameters["field"]>]: ToolFailure } = {
+  postCode: failure(
+    "postcode must be a Dutch postcode: 4 digits and 2 letters, like 0000ZZ.",
+    "Check the postcode with the user and pass it as postcode."
+  ),
+  houseNumber: failure("house_number must be the number alone, in digits, like 12.", `Pass any letter or addition apart: ${UNIT_PARTS}`),
+  houseLetter: failure("house_letter must be a single letter, like A.", UNIT_PARTS),
+  addition: failure("addition must be up to four letters or digits, like 2.", UNIT_PARTS)
+}
+
 /**
  * Maps a calendar error to what the model sees. Exhaustive: a new error in
  * `@kliko/core` fails to compile here until it has a message.
@@ -388,7 +441,10 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
   const askToCover = (municipality: string) =>
     `To ask Kliko to answer for ${municipality}, the user can open an issue at ${atIssues}.`
   return Match.valueTags(error, {
-      InvalidParameters: (e) => failure(e.message, "Check the postcode (4 digits, 2 letters) and house number."),
+      InvalidParameters: (e) =>
+        e.field === undefined
+          ? failure(e.message, "Check the postcode (4 digits, 2 letters) and house number.")
+          : invalidAddress[e.field],
       AddressNotFound: (e) =>
         failure(
           `No address found for ${e.query}.`,
@@ -439,6 +495,13 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           ? failure("The Dutch address register (PDOK) is not answering right now.", "Try again in a few minutes.")
           : tooManyAddresses(e.reason)
           ? tooMany
+          // A 403 or 404, say: PDOK said no, which is not an answer Kliko misread.
+          : e.reason === "refused"
+          ? failure(
+            "The Dutch address register (PDOK) refused Kliko's request.",
+            "Trying again will not help; point the user to the collector's own calendar. " +
+              `The user can report it at ${atIssues}.`
+          )
           : failure(
             "The Dutch address register (PDOK) answered in a way Kliko does not understand.",
             "Trying again will not help until Kliko is updated; point the user to the collector's own calendar. " +
@@ -456,6 +519,8 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           ? failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
           : tooManyAddresses(e.reason)
           ? tooMany
+          : e.reason === "unitUnclear"
+          ? failure(`${unitUnclear(e.collector)}.`, askUnit(e.collector))
           // Lasting: an answer Kliko cannot read, or one it cannot tell from "no pickups" (BurgerPortaal's empty calendar).
           : failure(
             `${unreadable(e.collector)}.`,
@@ -464,6 +529,23 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
         )
     })
 }
+
+/**
+ * Logs why a collector or the address register could not answer (`detail` never holds an address); other errors are
+ * answers, not faults, and log nothing.
+ */
+export const logUnavailable = (error: ResolveError): Effect.Effect<void> =>
+  Match.valueTags(error, {
+    CollectorUnavailable: (e) =>
+      Effect.logWarning("collector unavailable", { collector: e.collector, transient: e.transient, reason: e.reason, detail: e.detail }),
+    LocatorUnavailable: (e) =>
+      Effect.logWarning("locator unavailable", { locator: e.locator, transient: e.transient, reason: e.reason, detail: e.detail }),
+    AddressNotFound: () => Effect.void,
+    NotListed: () => Effect.void,
+    AmbiguousAddress: () => Effect.void,
+    InvalidParameters: () => Effect.void,
+    NotCovered: () => Effect.void
+  })
 
 const addressInputOf = (args: AddressArgs): Option.Option<Address.AddressInput> =>
   args.postcode === undefined || args.house_number === undefined
@@ -505,6 +587,44 @@ export const chooseAddress = (
         })
     })
 
+/** A defect: Kliko's own bug, not the address's or the collector's. Never "no pickups", and asking again will not help. */
+const DEFECT = failure(
+  "Kliko ran into a problem of its own and could not answer this.",
+  "This is a fault in Kliko, not in the address. Never say nothing is collected there; point the user to the " +
+    `collector's own calendar. The user can report it at ${atIssues}.`
+)
+
+/** Tags and constructor names can contain address data. Log only fixed categories. */
+const defectClass = (defect: unknown): string =>
+  defect instanceof TypeError ? "TypeError" : defect instanceof RangeError ? "RangeError" : defect instanceof Error ? "Error" : typeof defect
+
+/** A guest over the limit: Kliko's own limit, not the collector's, so it carries the reason of a rate limit. */
+const RATE_LIMITED = withReason("rateLimited")(failure("Too many requests from this connection.", "Try again in a minute."))
+
+/**
+ * Runs a tool's handler, unless the guest limit refused the call (`Admission`): then it answers {@link RATE_LIMITED}
+ * and does no work. A defect answers like any other failure: a `ToolFailure` the model can act on, one Error line
+ * with the defect's class alone, and the call's line marked `defect`. Interruption stays interruption, and a
+ * declared failure stays that failure.
+ */
+export const guarded = <Args extends ReadonlyArray<unknown>, A, R>(
+  handler: (...args: Args) => Effect.Effect<A, ToolFailure, R>
+) =>
+(...args: Args): Effect.Effect<A, ToolFailure, R | Admission> =>
+  Effect.gen(function*() {
+    if ((yield* Admission) === "limited") return yield* Effect.fail(RATE_LIMITED)
+    return yield* handler(...args).pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterrupts(cause) || !Cause.hasDies(cause)
+          ? Effect.failCause(cause)
+          : Effect.logError("tool defect", { defect: defectClass(Result.getOrUndefined(Cause.findDefect(cause))) }).pipe(
+            Effect.andThen(markDefect),
+            Effect.andThen(Effect.fail(DEFECT))
+          )
+      )
+    )
+  })
+
 const decodeDate = Schema.decodeUnknownEffect(PlainDate.PlainDate)
 
 export const HandlersLive = KlikoTools.toLayer(
@@ -513,22 +633,8 @@ export const HandlersLive = KlikoTools.toLayer(
     const settings = yield* Settings
     const explain = toToolFailure(calendar.collectors)
     const failWith = (error: ResolveError) => Effect.flatMap(PlainDate.today(), (today) => Effect.fail(explain(error, today)))
-    /**
-     * Logs why a collector failed (its `detail` never holds an address) before
-     * the model gets the short, actionable version.
-     */
-    const toFailure = (error: ResolveError) =>
-      Match.valueTags(error, {
-        CollectorUnavailable: (e) =>
-          Effect.logWarning("collector unavailable", { collector: e.collector, transient: e.transient, reason: e.reason, detail: e.detail }),
-        LocatorUnavailable: (e) =>
-          Effect.logWarning("locator unavailable", { locator: e.locator, transient: e.transient, reason: e.reason, detail: e.detail }),
-        AddressNotFound: () => Effect.void,
-        NotListed: () => Effect.void,
-        AmbiguousAddress: () => Effect.void,
-        InvalidParameters: () => Effect.void,
-        NotCovered: () => Effect.void
-      }).pipe(Effect.andThen(failWith(error)))
+    /** Logs why a collector failed before the model gets the short, actionable version. */
+    const toFailure = (error: ResolveError) => logUnavailable(error).pipe(Effect.andThen(failWith(error)))
 
     const resolve = Effect.fn("Handlers.resolve")(function*(args: AddressArgs) {
       const caller = yield* CurrentCaller
@@ -563,7 +669,7 @@ export const HandlersLive = KlikoTools.toLayer(
 
     const typesOf = (types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
       (pickup: Pickup) =>
-        types === undefined || Arr.some(types, (key) => PickupType.equals(PickupType.fromKey(key), pickup.type))
+        types === undefined || Arr.some(types, (key) => PickupType.answers(pickup.type, PickupType.fromKey(key)))
 
     const upcomingOf = (answer: Calendar.Answer, today: PlainDate.PlainDate, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
       Arr.map(
@@ -572,12 +678,13 @@ export const HandlersLive = KlikoTools.toLayer(
       )
 
     return {
-      lookup_address: Effect.fn("Tools.lookup_address")(function*(args) {
+      lookup_address: guarded(Effect.fn("Tools.lookup_address")(function*(args) {
         const { at, isDefault } = yield* resolve(args)
-        return { address: toResolvedAddress(at), is_default: isDefault, ...collectorChange(at), ...partialOf(at) }
-      }),
+        const uncarried = yield* calendar.uncarried(at)
+        return { address: toResolvedAddress(at), is_default: isDefault, ...collectorChange(at), ...partialOf(at, undefined, uncarried) }
+      })),
 
-      get_upcoming_pickups: Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
+      get_upcoming_pickups: guarded(Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
         const days = args.days ?? 14
@@ -588,9 +695,9 @@ export const HandlersLive = KlikoTools.toLayer(
           pickups: Arr.map(upcomingOf(answer, today, args.types), toToolPickup),
           ...extrasOf(at, answer)
         }
-      }),
+      })),
 
-      get_pickups_on_date: Effect.fn("Tools.get_pickups_on_date")(function*(args) {
+      get_pickups_on_date: guarded(Effect.fn("Tools.get_pickups_on_date")(function*(args) {
         const date = yield* decodeDate(args.date).pipe(
           Effect.mapError(() => failure(`"${args.date}" is not a date.`, "Use YYYY-MM-DD, e.g. 2027-01-02."))
         )
@@ -604,9 +711,9 @@ export const HandlersLive = KlikoTools.toLayer(
           pickups: Arr.map(upcomingOf(answer, today), toToolPickup),
           ...extrasOf(at, answer)
         }
-      }),
+      })),
 
-      get_next_pickup: Effect.fn("Tools.get_next_pickup")(function*(args) {
+      get_next_pickup: guarded(Effect.fn("Tools.get_next_pickup")(function*(args) {
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
         const { answer, next } = yield* calendar.answerNext(at, args.type === undefined ? undefined : PickupType.fromKey(args.type)).pipe(
@@ -625,9 +732,9 @@ export const HandlersLive = KlikoTools.toLayer(
           next: Option.getOrNull(Option.map(next, toToolPickup)),
           ...extrasOf(at, answer)
         }
-      }),
+      })),
 
-      get_pickup_calendar: Effect.fn("Tools.get_pickup_calendar")(function*(args) {
+      get_pickup_calendar: guarded(Effect.fn("Tools.get_pickup_calendar")(function*(args) {
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
         const days = Math.min((args.months ?? 3) * 31, Calendar.MAX_RANGE_DAYS)
@@ -642,11 +749,15 @@ export const HandlersLive = KlikoTools.toLayer(
           months: Arr.map(Record.toEntries(byMonth), ([month, list]) => ({ month, pickups: list })),
           ...extrasOf(at, answer)
         }
-      }),
+      })),
 
-      get_bins_to_put_out: Effect.fn("Tools.get_bins_to_put_out")(function*(args) {
+      get_bins_to_put_out: guarded(Effect.fn("Tools.get_bins_to_put_out")(function*(args) {
         const { at, label } = yield* resolve(args)
-        const today = yield* PlainDate.today()
+        // Today and the time from one reading of the clock, taken before the calendar is read: a read that ends
+        // after midnight must not judge tonight's bins against the new day's time.
+        const instant = yield* DateTime.now
+        const today = PlainDate.fromDateTime(instant, PlainDate.amsterdam())
+        const now = PlainDate.localTimeOf(instant, PlainDate.amsterdam())
         // Tonight and tomorrow: on a switch's last evening, tomorrow's collection is the next collector's.
         const answer = yield* answerOf(at, { from: today, to: PlainDate.addDays(today, 1) })
         const pickups = upcomingOf(answer, today)
@@ -655,7 +766,6 @@ export const HandlersLive = KlikoTools.toLayer(
             Arr.filter(pickups, (p) => keep(p.type) && (day === undefined || p.daysFromToday === day)),
             toToolPickup
           )
-        const now = yield* PlainDate.nowLocalTime()
         const whereOut = (evening: boolean) =>
           Arr.map(
             Arr.filter(pickups, (p) =>
@@ -665,8 +775,6 @@ export const HandlersLive = KlikoTools.toLayer(
         return {
           address: label,
           today,
-          ...sourceOf(at),
-          ...gapFields(answer.gaps),
           // Only what is known to go out at the door: never a drop-off truck, never an unmapped type,
           // and tonight only if the collector allows it out the evening before.
           put_out_tonight: whereOut(true),
@@ -674,11 +782,9 @@ export const HandlersLive = KlikoTools.toLayer(
           collected_today: where(PickupType.isKerbside, 0),
           mobile_drop_off: where(PickupType.PickupType.guards.MobileDropOff),
           check_with_collector: where(PickupType.isUnverified),
-          ...unresolvedOf(answer),
-          ...collectorChange(at),
-          ...partialOf(at, answer)
+          ...extrasOf(at, answer)
         }
-      })
+      }))
     }
   })
 )

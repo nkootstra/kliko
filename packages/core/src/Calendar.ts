@@ -54,10 +54,11 @@ import {
   type ResolveError
 } from "./errors.ts"
 import { Locator } from "./Locator.ts"
-import type { Municipality, PendingStart, PreviousCollector } from "./Municipality.ts"
+import type { Municipality, PendingStart, PreviousCollector, Uncarried } from "./Municipality.ts"
 import {
   EMPTY_IN_JANUARY,
   type Pickup,
+  NO_BIN_DAY_CONFIRMED,
   type PickupSchedule,
   type UnresolvedSchedule,
   unresolvedSchedule,
@@ -167,6 +168,8 @@ export interface Answer {
    * located address's own `partial` covers the days before).
    */
   readonly nextPartial: Option.Option<NextPartial>
+  /** As `uncarried`: the notes of collections the located collector's calendar does not carry for this home. */
+  readonly uncarried: ReadonlyArray<string>
 }
 
 /** The next collector's partial listing, for the days after a switch. */
@@ -269,8 +272,11 @@ export class Calendar extends Context.Service<Calendar, {
   /**
    * One question about a range, answered as far as it can be: a collector
    * that holds some of its days but is down (the next one, or one that starts
-   * later) leaves an `Unavailable` gap instead of failing the question. The
-   * located collector's own outage still fails it.
+   * later) leaves an `Unavailable` gap instead of failing the question. An
+   * outage of the located collector that serves today fails a question that
+   * holds any of its days. A question wholly on the next collector's days is
+   * still answered: the outage is logged and the located collector's
+   * unresolved schedules are left out.
    */
   readonly answer: (at: Located, range: DateRange) => Effect.Effect<Answer, CalendarError>
   /**
@@ -282,6 +288,13 @@ export class Calendar extends Context.Service<Calendar, {
     at: Located,
     type?: PickupType.PickupType | undefined
   ) => Effect.Effect<{ readonly next: Option.Option<UpcomingPickup>; readonly answer: Answer }, CalendarError>
+  /**
+   * The notes of collections the located collector's calendar does not carry in this municipality
+   * (`Coverage.uncarried`), each unless the home's calendar holds a day of one of its types, from
+   * {@link LOOKBACK_DAYS} back to a year ahead. Read from the registry when asked, never stored, so a cached or
+   * stale calendar carries them too. A collector that cannot answer leaves every note in: Kliko then knows no day.
+   */
+  readonly uncarried: (at: Located) => Effect.Effect<ReadonlyArray<string>>
 }>()("@kliko/core/Calendar") {}
 
 /**
@@ -532,12 +545,33 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
       onSome: ({ first, last }) =>
         first <= last ? [] : [`"${p.collector.id}" starts ${p.code} on ${first}, after its last day ${last}`]
     }))
+  // An uncarried note is the located collector's alone: it never crosses a switch to the next collector (or back to
+  // the one before), so a municipality with a dated start or handover, at any collector, cannot have one.
+  const switching = Arr.flatMap(collectors, (c) => [
+    ...Arr.map(c.coverage.starts ?? [], (s) => s.municipality.code),
+    ...Arr.map(c.coverage.handovers ?? [], (h) => h.municipality.code)
+  ])
+  const uncarriedAcrossSwitch = Arr.flatMap(collectors, (c) =>
+    Arr.map(
+      Arr.filter(c.coverage.uncarried ?? [], (u) => Arr.contains(switching, u.municipality.code)),
+      (u) => `"${c.id}" does not carry some collections in ${u.municipality.code}, which has a dated switch: the note would not cross it`
+    ))
+  // As an uncarried note, the schedule is the located collector's alone and would not cross a switch.
+  const treeDayOnlyAcrossSwitch = Arr.flatMap(collectors, (c) =>
+    Arr.map(
+      Arr.filter(c.coverage.treeDayOnly ?? [], (t) => Arr.contains(switching, t.municipality.code)),
+      (t) => `"${c.id}" may list only a Christmas-tree day in ${t.municipality.code}, which has a dated switch: the warning would not cross it`
+    ))
   const problems = [
     ...Arr.map(duplicates(ids), (id) => `collector id "${id}" is registered twice`),
     ...shared,
     ...dated("hands over", (coverage) => coverage.handovers ?? []),
     ...dated("starts", (coverage) => coverage.starts ?? []),
     ...dated("lists some addresses only in", (coverage) => coverage.unlisted ?? []),
+    ...dated("does not carry some collections in", (coverage) => coverage.uncarried ?? []),
+    ...dated("may list only a Christmas-tree day in", (coverage) => coverage.treeDayOnly ?? []),
+    ...uncarriedAcrossSwitch,
+    ...treeDayOnlyAcrossSwitch,
     ...emptyWindows,
     ...doublePrevious
   ]
@@ -709,7 +743,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   const ownPickups = (at: Located, days: DateRange) =>
     Effect.flatMap(byId(at.collector.id), (collector) =>
       Effect.map(
-        collector.schedules({ addressId: at.address.id, from: days.from, to: days.to }),
+        collector.schedules({ addressId: at.address.id, from: days.from, to: days.to, municipality: at.municipality }),
         (schedules) => Arr.sort(Arr.filter(flatten(schedules), (pickup) => days.from <= pickup.date && pickup.date <= days.to), byDateThenType)
       ))
 
@@ -828,13 +862,26 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   const ownYear = (at: Located): Effect.Effect<Option.Option<ReadonlyArray<PickupSchedule>>, CalendarError> =>
     Effect.flatMap(known, (days) =>
       Effect.flatMap(byId(at.collector.id), (collector) => {
-        const published = Effect.map(collector.schedules({ addressId: at.address.id, ...days }), Option.some)
+        const published = Effect.map(collector.schedules({ addressId: at.address.id, ...days, municipality: at.municipality }), Option.some)
         return at.start === undefined
           ? published
           : published.pipe(
             Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), Option.none()))
           )
       }))
+
+  /**
+   * The located collector's schedules for a question. One wholly on the next collector's days holds none of the located
+   * collector's own: an outage there is logged and leaves its schedules out (`None`), never failing the question.
+   */
+  const ownYearFor = (q: Asked, asked: DateRange | undefined) =>
+    Effect.flatMap(
+      asked === undefined ? Effect.succeed(false) : Effect.map(piecesFor(q.at, asked), Arr.every(Piece.$is("Next"))),
+      (nextOnly) =>
+        nextOnly
+          ? ownYear(q.at).pipe(Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), Option.none())))
+          : ownYear(q.at)
+    )
 
   /** The next collector's address, when the question reaches its days and it was found there. */
   const nextReached = (q: Asked, asked: DateRange | undefined): Effect.Effect<Option.Option<Located>, InvalidParameters> =>
@@ -849,16 +896,22 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const collector = yield* byId(q.at.collector.id)
     const window = windowOf(collector.coverage, q.at.municipality)
     // The same window as unresolved, so the cache answers both from one entry.
-    const schedules = yield* ownYear(q.at)
+    const schedules = yield* ownYearFor(q, asked)
     // A collector that starts later is down: known through the day before its first, never "nothing published".
-    if (Option.isNone(schedules)) {
-      return Option.map(Option.fromNullishOr(q.at.start), (start) => PlainDate.addDays(start.firstDay, -1))
-    }
-    const published = flatten(schedules.value)
-    const shown = Arr.filter(published, (pickup) => isWithin(window, pickup.date))
-    // A collector that publishes past its last day is known through that day, the last it collects.
-    const handsOver = Option.filter(window.lastDay, (last) => Arr.some(published, (pickup) => last < pickup.date))
-    const own = Option.orElse(handsOver, () => Option.map(Arr.last(shown), (pickup) => pickup.date))
+    const start = q.at.start
+    if (Option.isNone(schedules) && start !== undefined) return Option.some(PlainDate.addDays(start.firstDay, -1))
+    // One that hands over is down, asked about the next collector's days only: those days say how far it is known.
+    // With none there, it is known through its last day, never "nothing published".
+    const own = Option.match(schedules, {
+      onNone: () => window.lastDay,
+      onSome: (value) => {
+        const published = flatten(value)
+        const shown = Arr.filter(published, (pickup) => isWithin(window, pickup.date))
+        // A collector that publishes past its last day is known through that day, the last it collects.
+        const handsOver = Option.filter(window.lastDay, (last) => Arr.some(published, (pickup) => last < pickup.date))
+        return Option.orElse(handsOver, () => Option.map(Arr.last(shown), (pickup) => pickup.date))
+      }
+    })
     // Across a switch, the next collector's days are shown, so they are known as far as it publishes them.
     const next = yield* nextReached(q, asked)
     const after = Arr.findFirst(yield* piecesFor(q.at, yield* year), Piece.$is("Next"))
@@ -883,25 +936,62 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
         ? [unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: EMPTY_IN_JANUARY }), "empty_in_january")]
         : schedules)
 
+  /**
+   * `no_bin_day_confirmed` (`Coverage.treeDayOnly`): one undated schedule for a home in a municipality that declares it,
+   * whose calendar lists no regular bin day from today on (a kerbside type other than the Christmas tree). Other dated
+   * types (the tree, a drop-off, a type Kliko does not know) do not count as bins. Left out only where an
+   * `empty_in_january` already says Kliko knows no collection at the address: an undated schedule about one type
+   * says nothing about the other bins, so it keeps this one. Read from the home's own calendar from today to a year ahead,
+   * never from the asked range, so a bin day after the asked days keeps it away. Days before today are not counted:
+   * the collector's calendar may list from today only, so a calendar cached days ago answers as a fresh one does, and
+   * a home whose tree day has passed (no day left at all) still gets it. Decided when the question is answered, from
+   * the registry, never stored.
+   */
+  const noBinDayOf = (at: Located, schedules: ReadonlyArray<PickupSchedule>) =>
+    Effect.map(PlainDate.today(), (today): ReadonlyArray<PickupSchedule> => {
+      const declared = Arr.some(collectors, (c) =>
+        c.id === at.collector.id && Arr.some(c.coverage.treeDayOnly ?? [], (t) => t.municipality.code === at.municipality.code))
+      const binDayAhead = Arr.some(schedules, (s) =>
+        PickupType.isKerbside(s.type) && !PickupType.PickupType.guards.Tree(s.type) && Arr.some(s.dates, (d) => d >= today))
+      return declared && !binDayAhead && !Arr.some(schedules, (s) => s.unresolved === "empty_in_january")
+        ? [unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: NO_BIN_DAY_CONFIRMED }), "no_bin_day_confirmed")]
+        : []
+    })
+
   const unresolvedOf = Effect.fn("Calendar.unresolvedOf")(function*(q: Asked, asked: DateRange | undefined) {
     const days = yield* year
     const next = yield* nextReached(q, asked)
     const theirs = yield* Option.match(next, {
       onNone: () => Effect.succeed<ReadonlyArray<PickupSchedule>>([]),
       onSome: (l) =>
-        Effect.flatMap(byId(l.collector.id), (c) => Effect.flatMap(c.schedules({ addressId: l.address.id, ...days }), (s) => asAnswered(c, s))).pipe(
+        Effect.flatMap(byId(l.collector.id), (c) => Effect.flatMap(c.schedules({ addressId: l.address.id, ...days, municipality: l.municipality }), (s) => asAnswered(c, s))).pipe(
           Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), []))
         )
     })
     // The same window as knownUntil, so the cache answers both from one entry.
-    const own = yield* ownYear(q.at)
-    const mine: ReadonlyArray<PickupSchedule> = Option.isSome(own) ? yield* asAnswered(yield* byId(q.at.collector.id), own.value) : []
+    const own = yield* ownYearFor(q, asked)
+    const answered: ReadonlyArray<PickupSchedule> = Option.isSome(own) ? yield* asAnswered(yield* byId(q.at.collector.id), own.value) : []
+    const mine = Option.isSome(own) ? [...answered, ...yield* noBinDayOf(q.at, answered)] : answered
     return Arr.dedupeWith(
       Arr.flatMap([...mine, ...theirs], (schedule): ReadonlyArray<UnresolvedSchedule> =>
         schedule.unresolved === undefined ? [] : [{ type: schedule.type, reason: schedule.unresolved }]),
       (a: UnresolvedSchedule, b: UnresolvedSchedule) => PickupType.equals(a.type, b.type) && a.reason === b.reason
     )
   })
+
+  /** `Calendar.uncarried`: the registry's notes for the located municipality, less those the home's days answer. */
+  const uncarriedOf = (at: Located): Effect.Effect<ReadonlyArray<string>> => {
+    const declared: ReadonlyArray<Uncarried> = Arr.flatMap(collectors, (c: WasteCollector): ReadonlyArray<Uncarried> =>
+      c.id === at.collector.id ? c.coverage.uncarried ?? [] : [])
+    const rules = Arr.filter(declared, (u) => u.municipality.code === at.municipality.code)
+    if (!Arr.isReadonlyArrayNonEmpty(rules)) return Effect.succeed([])
+    // The same window as knownUntil, so the cache answers all three from one entry. A collector that cannot answer
+    // leaves every note in: Kliko then knows no day.
+    return Effect.map(Effect.orElseSucceed(ownYear(at), () => Option.none()), (own) => {
+      const dated = Arr.flatMap(Option.getOrElse(own, () => []), (s) => Arr.isReadonlyArrayNonEmpty(s.dates) ? [PickupType.key(s.type)] : [])
+      return Arr.dedupe(Arr.map(Arr.filter(rules, (rule) => !Arr.some(rule.types, (type) => Arr.contains(dated, type))), (rule) => rule.note))
+    })
+  }
 
   /** The next collector's note, when the range reaches its days and its calendar lists some addresses only there. */
   const nextPartialOf = (q: Asked, asked: DateRange): Effect.Effect<Option.Option<NextPartial>, InvalidParameters> =>
@@ -922,7 +1012,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
         gaps: gapsOf(parts),
         knownUntil: yield* knownUntilOf(q, range),
         unresolved: yield* unresolvedOf(q, range),
-        nextPartial: yield* nextPartialOf(q, range)
+        nextPartial: yield* nextPartialOf(q, range),
+        uncarried: yield* uncarriedOf(q.at)
       } satisfies Answer
     })
 
@@ -946,7 +1037,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
 
   const wantedOf = (type: PickupType.PickupType | undefined) => (pickup: Pickup) =>
     // Without a type, "next pickup" means the next kerbside collection.
-    type === undefined ? PickupType.isKerbside(pickup.type) : PickupType.equals(type, pickup.type)
+    type === undefined ? PickupType.isKerbside(pickup.type) : PickupType.answers(pickup.type, type)
 
   const toUpcoming = (today: PlainDate.PlainDate) => (pickup: Pickup): UpcomingPickup => ({
     ...pickup,
@@ -978,7 +1069,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const all = yield* pickups(at, { from: today, to: PlainDate.addDays(today, days) })
     const wanted = options.types
     return Arr.map(
-      Arr.filter(all, (pickup) => wanted === undefined || Arr.some(wanted, (type) => PickupType.equals(type, pickup.type))),
+      Arr.filter(all, (pickup) => wanted === undefined || Arr.some(wanted, (type) => PickupType.answers(pickup.type, type))),
       toUpcoming(today)
     )
   })
@@ -1013,7 +1104,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     knownUntil,
     unresolved,
     answer,
-    answerNext
+    answerNext,
+    uncarried: uncarriedOf
   })
 })
 

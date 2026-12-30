@@ -1,6 +1,6 @@
 /**
  * The calendar, over the same endpoint: one request answers every day
- * Straatbeeld has published for the address's postcode, from today through
+ * Straatbeeld has published for the address, from today through
  * the end of the year whose calendar the municipality has activated (in
  * December 2026 Drimmelen's 2027 was not, so the answer ran to 30 December
  * 2026).
@@ -16,6 +16,10 @@
  * day of the activated year every home would otherwise read as having no
  * kerbside pickups until the next year is activated.
  *
+ * A unit with a letter or addition gets its days only when Straatbeeld gives
+ * it the same days as its bare number (`answers.ts`), read from the lookup's
+ * kept answers when they are fresh; otherwise `UnitUnclear`.
+ *
  * The SDK returns Straatbeeld's entries (a day and a stream name); the
  * collector maps names to types and adds its own put-out rules (see
  * `Client.ts`).
@@ -24,25 +28,26 @@ import { type Collector, InvalidParameters, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Order from "effect/Order"
-import { NotPublished, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { NotPublished, type UnitUnclear, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Entry } from "../schemas/Wire.ts"
+import { answerFor, type Answers } from "./answers.ts"
 import { keyFromId } from "./findAddresses.ts"
-import { Answer, type Requester } from "./request.ts"
+import { Answer } from "./request.ts"
 
-export type CalendarError = InvalidParameters | NotPublished | UpstreamError
+export type CalendarError = InvalidParameters | NotPublished | UnitUnclear | UpstreamError
 
 /**
  * Straatbeeld's entries for an address between two dates (inclusive), each
  * day and stream once, in date order. Days it has not published are absent.
  */
-export const calendar = (request: Requester) =>
+export const calendar = (answers: Answers) =>
   Effect.fn("Straatbeeld.calendar")(function*(query: Collector.ScheduleQuery): Effect.fn.Return<ReadonlyArray<Entry>, CalendarError> {
     yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
     if (query.from > query.to) {
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
     }
     const key = yield* keyFromId(query.addressId)
-    const answered = yield* request("calendar", { postCode: key.postCode, houseNumber: key.houseNumber })
+    const answered = yield* answerFor("calendar", key, answers.get)
     const entries = yield* Answer.$match(answered, {
       Known: ({ entries }) => Effect.succeed(entries),
       // Asked only about an address Straatbeeld had a calendar for: if it no longer does, it is not "no pickups".

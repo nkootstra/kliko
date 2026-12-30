@@ -1,7 +1,7 @@
 /**
  * @kliko/irado: an Effect-native SDK for Irado's public waste calendar (the
  * `wsa/v1` namespace on irado.nl), and the `WasteCollector`s on it (Irado in
- * Schiedam and Vlaardingen) for `@kliko/core`.
+ * Schiedam, Vlaardingen and Capelle aan den IJssel) for `@kliko/core`.
  */
 export { collectors, type Interface as IradoInterface, Irado, toCollector, toSchedules, toUnavailable } from "./Client.ts"
 export * as Coverage from "./Coverage.ts"

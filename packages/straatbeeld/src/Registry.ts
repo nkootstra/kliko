@@ -9,8 +9,8 @@
  *
  * - `drimmelen`: the Gemeente Drimmelen's calendar
  *   (`drimmelen.afvalkalender.straatbeeld.online`, and the Drimmelen app).
- *   Listed only to say why Kliko does not answer there yet: Drimmelen had not
- *   published 2027 in Straatbeeld (checked 2026-12-20).
+ *   Served since the admission runs of 24 December 2026 (see
+ *   `VERIFICATION.md`).
  *
  * The only other public deployment, Geertruidenberg's, runs Straatbeeld for
  * reports about public space, not for its waste calendar (its calendar
@@ -65,7 +65,7 @@ export type Registry = typeof Registry.Type
 
 const m = (code: string, name: string) => ({ code, name })
 
-export const VERIFIED = "2026-12-14"
+export const VERIFIED = "2026-12-24"
 
 /** Drimmelen's put-out rule for everything collected at home, from drimmelen.nl/afval/afvalkalender (2026-12-14). */
 const DRIMMELEN = "Zorg ervoor dat uw afval voor 7.00 uur aan de straat staat met de handvatten naar de straat gekeerd."
@@ -77,12 +77,8 @@ const raw = [
     host: "https://drimmelen.api.straatbeeld.online",
     website: "https://drimmelen.afvalkalender.straatbeeld.online",
     verifiedAt: VERIFIED,
-    served: [],
-    excluded: [{
-      municipality: m("1719", "Drimmelen"),
-      reason: "Drimmelen has not published its 2027 calendar in Straatbeeld yet (checked 2026-12-20). " +
-        "See https://drimmelen.afvalkalender.straatbeeld.online."
-    }],
+    served: [m("1719", "Drimmelen")],
+    excluded: [],
     attribution: "Calendar from Straatbeeld Online (straatbeeld.online, by Solid Digital), for the Gemeente Drimmelen, read by Kliko. " +
       "Kliko is not affiliated with Straatbeeld, Solid Digital or the municipality.",
     names: {

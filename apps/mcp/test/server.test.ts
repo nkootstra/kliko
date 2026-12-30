@@ -14,6 +14,7 @@ import { Calendar, CollectorUnavailable, FailureReason, Locator, Municipality, P
 import * as Arr from "effect/Array"
 import * as Logger from "effect/Logger"
 import { collectorsFor, Deployment, Opzet } from "@kliko/opzet"
+import { Registry as StraatbeeldRegistry, Straatbeeld, Testing as StraatbeeldTesting, toCollector as toStraatbeeldCollector } from "@kliko/straatbeeld"
 import { GuestLimiter } from "../src/Server.ts"
 import { bestData, connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
 
@@ -315,6 +316,28 @@ describe("MCP server", () => {
       assert.strictEqual(next.next.type, "PAPER", "the next pickup is the next bin, not the truck")
     }).pipe(Effect.scoped))
 
+  it.effect("asked for the grey bin or packaging, finds the one bin that holds both", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Arr.headNonEmpty(Testing.sampleEntries).address,
+          schedules: [{ type: PickupType.ResidualAndPackages, dates: [PlainDate.PlainDate.make("2027-01-08")] }]
+        }]
+      })
+      const calendar = Calendar.layerOf(fake).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+      const client = yield* connect(yield* serve({ calendar }))
+      const address = { postcode: "0000ZZ", house_number: 1 }
+      for (const type of ["GREY", "PACKAGES"]) {
+        const { next } = (yield* call(client, "get_next_pickup", { ...address, type })).structuredContent as { next: { date: string; type: string } | null }
+        assert.deepStrictEqual([next?.date, next?.type], ["2027-01-08", "GREY_PACKAGES"], type)
+        const { pickups } = (yield* call(client, "get_upcoming_pickups", { ...address, types: [type] })).structuredContent as { pickups: Array<{ type: string }> }
+        assert.deepStrictEqual(pickups.map((p) => p.type), ["GREY_PACKAGES"], type)
+      }
+      const green = (yield* call(client, "get_next_pickup", { ...address, type: "GREEN" })).structuredContent as { next: unknown }
+      assert.isNull(green.next)
+    }).pipe(Effect.scoped))
+
   it.effect("says when a bin may go out tonight, and notes when the collector states no rule", () =>
     Effect.gen(function*() {
       const tomorrow = [PlainDate.PlainDate.make("2026-12-11")]
@@ -348,6 +371,35 @@ describe("MCP server", () => {
       yield* at("2026-12-10T21:30:00Z")
       const late = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as Bins
       assert.isUndefined(late.put_out_tonight.find((p) => p.type === "PACKAGES")?.not_before_now)
+    }).pipe(Effect.scoped))
+
+  it.effect("judges tonight's bins at the time the call starts, even when the calendar read ends after midnight", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Arr.headNonEmpty(Testing.sampleEntries).address,
+          schedules: [{
+            type: PickupType.Packages,
+            dates: [PlainDate.PlainDate.make("2026-12-11")],
+            putOut: { from: "EveningBefore", instruction: "Op de avond ervoor vanaf 20.00 uur.", earliest: "20:00" }
+          }]
+        }]
+      })
+      // The calendar read takes long enough to carry the clock past midnight in Amsterdam.
+      const slow: Testing.FakeCollector = {
+        ...fake,
+        schedules: (query) => Effect.andThen(TestClock.adjust("5 seconds"), fake.schedules(query))
+      }
+      const calendar = Calendar.layerOf(slow).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+      const client = yield* connect(yield* serve({ calendar }))
+      type Bins = { today: string; put_out_tonight: Array<{ type: string; not_before_now?: boolean }> }
+      // 23:59:58 in Amsterdam on 10 December: 20:00 has passed, so tomorrow's bin may go out now.
+      yield* at("2026-12-10T22:59:58Z")
+      const bins = (yield* call(client, "get_bins_to_put_out", { postcode: "0000ZZ", house_number: 1 })).structuredContent as Bins
+      assert.strictEqual(bins.today, "2026-12-10")
+      const packages = bins.put_out_tonight.find((p) => p.type === "PACKAGES")
+      assert.isDefined(packages)
+      assert.isUndefined(packages?.not_before_now, "never \"not before 20:00\" at 23:59")
     }).pipe(Effect.scoped))
 
   it.effect("never tells a resident to put out a type Kliko can't classify, but does put out a declared one", () =>
@@ -938,13 +990,40 @@ describe("MCP server", () => {
       assert.include(text(montferland), "only through February")
     }).pipe(Effect.scoped))
 
-  it.effect("says Kliko leaves Drimmelen out until Straatbeeld lists its next year", () =>
+  it.effect("answers for a Drimmelen home from Straatbeeld, crediting it", () =>
     Effect.gen(function*() {
       yield* at("2026-12-20T18:00:00Z")
       const client = yield* connect(yield* serve())
       const drimmelen = yield* call(client, "get_next_pickup", { postcode: "0191ZZ", house_number: 1 })
-      assert.include(text(drimmelen), "Gemeente Drimmelen collects in Drimmelen, but Kliko does not answer for it")
-      assert.include(text(drimmelen), "not published its 2027 calendar in Straatbeeld")
+      assert.notInclude(text(drimmelen), "does not answer for it")
+      assert.include(text(drimmelen), "Straatbeeld")
+      assert.match(text(drimmelen), /2026-12-2\d/)
+    }).pipe(Effect.scoped))
+
+  it.effect("a Straatbeeld unit whose calendar differs from its house number's gets neither, and is told to ask the municipality", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-20T18:00:00Z")
+      // Drimmelen's entry as if it served Testdorp; Straatbeeld gives 0000ZZ 2 one calendar and its letter A another.
+      const [entry] = StraatbeeldRegistry.entries
+      const served = { ...entry, served: [Testing.testMunicipality], excluded: [] }
+      const other = [...StraatbeeldTesting.defaultEntries, { name: "gft", date: "2027-01-06" }]
+      const fake = { ...StraatbeeldTesting.defaultStraatbeeld, schedules: { "0000ZZ": other }, own: { "0000ZZ 2": StraatbeeldTesting.defaultEntries } }
+      const calendar = Calendar.layer(Effect.map(Effect.service(Straatbeeld), (api) => [toStraatbeeldCollector(served, api)] as const)).pipe(
+        Layer.provide(Straatbeeld.layerTest(fake)),
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Testing.layerLocator())
+      )
+      const client = yield* connect(yield* serve({ calendar }))
+      const unit = yield* call(client, "get_upcoming_pickups", { postcode: "0000ZZ", house_number: 2, house_letter: "A", days: 30 })
+      const first = unit.content[0]
+      const answer = JSON.parse(first !== undefined && "text" in first ? first.text : "{}") as { readonly error?: string; readonly hint?: string; readonly reason?: string }
+      assert.strictEqual(answer.reason, "unitUnclear")
+      assert.include(answer.error ?? "", "Kliko cannot tell which days are right")
+      assert.include(answer.hint ?? "", "ask Gemeente Drimmelen itself which days apply")
+      assert.notMatch(text(unit), /20\d\d-\d\d-\d\d/, "no day of either calendar")
+      // Its bare number still gets its days.
+      const bare = yield* call(client, "get_upcoming_pickups", { postcode: "0000ZZ", house_number: 2, days: 30 })
+      assert.match(text(bare), /2026-12-2\d/)
     }).pipe(Effect.scoped))
 
   it.effect("answers for Oude IJsselstreek and Maassluis homes on Kliko Groep, crediting it, with each calendar's note", () =>
@@ -1688,8 +1767,9 @@ describe("MCP server", () => {
       const limiter = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })
       const fetch = yield* serve({ limiter })
       const guest = yield* connect(fetch, { ip: "192.0.2.1" })
-      const refused = yield* Effect.flip(call(guest, "lookup_address", { postcode: "0000ZZ", house_number: 1 }))
-      assert.include(String(refused), "Too many requests")
+      const refused = yield* call(guest, "lookup_address", { postcode: "0000ZZ", house_number: 1 })
+      assert.isTrue(refused.isError ?? false)
+      assert.include(text(refused), "Too many requests")
       const owner = yield* connect(fetch, { token: OWNER_TOKEN })
       const allowed = yield* call(owner, "lookup_address")
       assert.isFalse(allowed.isError ?? false)

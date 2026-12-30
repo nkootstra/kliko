@@ -1,10 +1,14 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PickupType, PlainDate, PostCode, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, FailureReason, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PickupType, PlainDate, PostCode, Testing } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import { collectorChange, gapFields, ISSUES_URL, nothingToSay, partialOf, toToolFailure, toToolUnresolved } from "../src/Handlers.ts"
+import * as Result from "effect/Result"
+import * as Schema from "effect/Schema"
+import { Caller } from "../src/Caller.ts"
+import { chooseAddress, collectorChange, gapFields, ISSUES_URL, nothingToSay, partialOf, toToolFailure, toToolUnresolved } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
 const TODAY = PlainDate.PlainDate.make("2026-12-14")
@@ -18,6 +22,20 @@ const askFor = (municipality: string) =>
   "the municipality, never the postcode or house number)."
 
 describe("toToolFailure", () => {
+  it.effect("a unit whose calendar differs from its house number's: neither set, never not found or no pickups, ask the collector itself", () =>
+    Effect.sync(() => {
+      const failure = explain(new CollectorUnavailable({ collector: "Gemeente Testdorp", transient: false, reason: "unitUnclear", detail: "address: reworded" }))
+      assert.strictEqual(failure.reason, "unitUnclear")
+      assert.strictEqual(
+        failure.error,
+        "Gemeente Testdorp's calendar gives this home (a house number with a letter or addition) other days than the same " +
+          "house number without them, and Kliko cannot tell which days are right."
+      )
+      assert.include(failure.hint ?? "", "Tell the user to ask Gemeente Testdorp itself which days apply to their home.")
+      assert.include(failure.hint ?? "", "never say nothing is collected there or that the address is unknown")
+      for (const wrong of ["cannot read", "own calendar", "few minutes", "No address found"]) assert.notInclude(JSON.stringify(failure), wrong)
+    }))
+
   it.effect("names the collector that is down, and says to try again", () =>
     Effect.sync(() => {
       const failure = explain(new CollectorUnavailable({ collector: "Elsewhere Afval", transient: true, reason: "upstreamError", detail: "fetchAddress: HTTP 503 for 0000ZZ" }))
@@ -55,6 +73,19 @@ describe("toToolFailure", () => {
       const register = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "unreadable", detail: "unreadable" }))
       assert.notInclude(register.hint ?? "", "few minutes")
       assert.include(register.hint ?? "", ISSUES_URL)
+    }))
+
+  it.effect("a refusal by the address register says it refused, never that Kliko misread it", () =>
+    Effect.sync(() => {
+      const refused = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "refused", detail: "HTTP 403" }))
+      assert.deepStrictEqual(refused, {
+        error: "The Dutch address register (PDOK) refused Kliko's request.",
+        hint: "Trying again will not help; point the user to the collector's own calendar. The user can report it at " +
+          `${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number).`,
+        reason: "refused"
+      })
+      const unreadable = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "unreadable", detail: "unreadable" }))
+      assert.include(unreadable.error, "does not understand")
     }))
 
   it.effect("a partial calendar's register check over Kliko's limit is said as that limit", () =>
@@ -219,6 +250,48 @@ describe("toToolFailure", () => {
     }))
 })
 
+describe("transient or lasting, for any reason and detail", () => {
+  it.effect.prop(
+    "says to try again in a few minutes exactly when the failure is transient",
+    { kind: Schema.Literals(["collector", "locator"]), transient: Schema.Boolean, reason: FailureReason, detail: Schema.String },
+    ({ detail, kind, reason, transient }) =>
+      Effect.sync(() => {
+        const failure = explain(
+          kind === "collector"
+            ? new CollectorUnavailable({ collector: "Elsewhere Afval", transient, reason, detail })
+            : new LocatorUnavailable({ locator: "PDOK", transient, reason, detail })
+        )
+        assert.strictEqual(JSON.stringify(failure).includes("few minutes"), transient, JSON.stringify(failure))
+      })
+  )
+})
+
+describe("chooseAddress", () => {
+  const DEFAULT = { postCode: "0000ZZ", houseNumber: 2 }
+  const either = <A>(value: A): ReadonlyArray<A | undefined> => [undefined, value]
+  // Every combination (2^4 address parts x owner or guest x default or none): few enough to try them all.
+  const cases = Arr.flatMap(either("0000ZZ"), (postcode) =>
+    Arr.flatMap(either(1), (house_number) =>
+      Arr.flatMap(either("A"), (house_letter) =>
+        Arr.flatMap(either("1"), (addition) =>
+          Arr.flatMap([true, false], (owner) =>
+            Arr.map([true, false], (hasDefault) => ({ args: { postcode, house_number, house_letter, addition }, owner, hasDefault })))))))
+
+  it.effect("answers for the default address only for the owner, with one set, when no address part was given", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(cases.length, 64)
+      for (const { args, hasDefault, owner } of cases) {
+        const caller = owner ? Caller.Owner() : Caller.Guest({ clientKey: "guest" })
+        const chosen = yield* Effect.result(chooseAddress(args, caller, hasDefault ? Option.some(DEFAULT) : Option.none()))
+        const nothingGiven = Object.values(args).every((part) => part === undefined)
+        const isDefault = Result.isSuccess(chosen) && chosen.success.isDefault
+        assert.strictEqual(isDefault, owner && hasDefault && nothingGiven, JSON.stringify({ args, owner, hasDefault }))
+        // Whatever it answers for that is not the default is exactly the address given.
+        if (Result.isSuccess(chosen) && !isDefault) assert.strictEqual(chosen.success.input.houseNumber, 1)
+      }
+    }))
+})
+
 describe("gapFields", () => {
   const day = PlainDate.PlainDate.make("2027-01-04")
   const days = { from: day, to: day }
@@ -258,6 +331,20 @@ describe("gapFields", () => {
       assert.isUndefined(fields.unavailable)
     }))
 
+  it.effect("days of a unit whose calendar differs from its house number's: neither set, ask the collector itself", () =>
+    Effect.sync(() => {
+      const unclear = new CollectorUnavailable({ collector: "Gemeente Testdorp", transient: false, reason: "unitUnclear", detail: "calendar: reworded" })
+      const fields = gapFields([Calendar.Gap.Unavailable({ days, collector: "Gemeente Testdorp", error: unclear })])
+      const gap = fields.unavailable?.[0]
+      assert.strictEqual(gap?.reason, "unitUnclear")
+      const message = gap?.message ?? ""
+      assert.include(message, "Kliko has no data for these days: Gemeente Testdorp's calendar gives this home")
+      assert.include(message, "Kliko cannot tell which days are right")
+      assert.include(message, "Tell the user to ask Gemeente Testdorp itself which days apply")
+      assert.include(message, "Don't give the user either set of days")
+      for (const wrong of ["cannot read", "own calendar", "few minutes", "reworded"]) assert.notInclude(message, wrong)
+    }))
+
   it.effect("days a collector cannot answer for, for longer than an outage: cannot be read, the issues page, never ask again", () =>
     Effect.sync(() => {
       const lasting = new CollectorUnavailable({ collector: "Nieuw", transient: false, reason: "noDays", detail: "calendar: no days are listed for this address" })
@@ -288,7 +375,8 @@ describe("partialOf", () => {
     gaps: [],
     knownUntil: Option.none(),
     unresolved: [],
-    nextPartial
+    nextPartial,
+    uncarried: []
   })
   const after: Calendar.NextPartial = { collector: "Nieuw", from: PlainDate.PlainDate.make("2027-01-04"), note: "Glass goes to containers." }
   it("carries the next collector's note for the days after a switch, and each note once", () => {
@@ -407,7 +495,8 @@ describe("reason, added to tool errors and unavailable gaps", () => {
         gaps,
         knownUntil: Option.none(),
         unresolved: [],
-        nextPartial: Option.none()
+        nextPartial: Option.none(),
+        uncarried: []
       })
       const same = Option.getOrThrow(nothingToSay(answer([down("noDays", day), down("noDays", second)])))
       assert.strictEqual(same.reason, "noDays")

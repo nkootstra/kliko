@@ -15,7 +15,7 @@ const served = Arr.flatMap(Registry.entries, (e) => Arr.map(e.served, (m) => m.c
 describe("registry", () => {
   it("lists each municipality once across the entries, never one it leaves out, and each collector id once", () => {
     assert.deepStrictEqual(served, Arr.dedupe(served))
-    assert.deepStrictEqual(served, ["0606", "0622"])
+    assert.deepStrictEqual(served, ["0606", "0622", "0502"])
     const excluded = Arr.flatMap(Registry.entries, (e) => Arr.map(e.excluded, (x) => x.municipality.code))
     assert.deepStrictEqual(Arr.intersection(served, excluded), [])
     const ids = Arr.map(Registry.entries, (e) => e.id)
@@ -25,7 +25,7 @@ describe("registry", () => {
   it("is the coverage list, entry for entry", () => {
     assert.deepStrictEqual(
       Arr.map(Coverage.entries, (e) => [e.platform, e.name, e.served.length]),
-      [["Irado", "Irado", 1], ["Irado", "Irado", 1]]
+      [["Irado", "Irado", 1], ["Irado", "Irado", 1], ["Irado", "Irado", 1]]
     )
   })
 

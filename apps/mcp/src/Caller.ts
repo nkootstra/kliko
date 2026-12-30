@@ -24,6 +24,13 @@ export const Caller = Data.taggedEnum<Caller>()
 
 export class CurrentCaller extends Context.Service<CurrentCaller, Caller>()("@kliko/mcp/CurrentCaller") {}
 
+/**
+ * Whether the guest limit let this tool call through. The MCP middleware asks the limiter once, before the handler
+ * runs; a `limited` call answers with a rate-limit tool error and asks nothing of the calendar. The owner, and
+ * requests other than `tools/call`, are always `admitted`.
+ */
+export class Admission extends Context.Service<Admission, "admitted" | "limited">()("@kliko/mcp/Admission") {}
+
 /** The request carried a credential that is not the owner token. */
 export class InvalidToken extends Schema.TaggedError<InvalidToken>()("InvalidToken", {}) {}
 

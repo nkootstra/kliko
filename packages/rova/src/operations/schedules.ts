@@ -85,9 +85,10 @@ export const gripOf: (request: Requester, key: Key) => Effect.Effect<ReadonlyArr
       Answer.$is("NoContent")(answered)
         ? Effect.succeed<ReadonlyArray<CalendarEntry>>([])
         : jsonOf("grip")(answered).pipe(
-          // Asked only about an address ROVA knew: if it no longer does, the calendar can't be trusted.
+          // Asked only about an address ROVA's lookup found: GRIP refusing it leaves the calendar incomplete, so it can't
+          // be shown. Said as seen: in every refusal checked live, the address endpoint still knew the home (VERIFICATION.md).
           Effect.catchTag("UnknownAddress", () =>
-            Effect.fail(new UpstreamDecodeError({ operation: "grip", issue: "ROVA no longer knows this address", reason: "addressGone" }))),
+            Effect.fail(new UpstreamDecodeError({ operation: "grip", issue: "GRIP refuses an address ROVA's lookup found", reason: "addressGone" }))),
           Effect.flatMap(Upstream.decodeWith("grip", GripLocation)),
           Effect.map((grip) =>
             Arr.map(
@@ -115,8 +116,10 @@ export const schedules = (request: Requester) =>
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
     }
     const key = yield* keyFromId(query.addressId)
+    // The Calendar's window touches at most three years (from January to early March: last year's look-back, this
+    // year and next), so they are asked together, beside the GRIP-wagen: one wave, never two.
     const [years, grip] = yield* Effect.all([
-      Effect.forEach(yearsOf(query), yearOf(request, key), { concurrency: 2 }),
+      Effect.forEach(yearsOf(query), yearOf(request, key), { concurrency: 3 }),
       gripOf(request, key)
     ], { concurrency: 2 })
     const entries = Arr.flatten(years)

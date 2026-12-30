@@ -22,6 +22,35 @@ Only mapped bins count as regular. Christmas trees, branches, textile, drop-off 
 
 `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=… KLIKO_LIVE_REPORT=… bun run test` in `packages/mijnafvalwijzer`, through the full stack: the PDOK locator, the `Calendar` and the MijnAfvalwijzer collectors. There were runs of 6, 8, 8 and 30 addresses per municipality, plus re-samples of borderline cases. Excluded municipalities and candidates were sampled with `KLIKO_LIVE_CODES`.
 
+## Candidate surveys on 29 December 2026
+
+Each survey drew 30 homes. The table counts a calendar as reaching 2027 only if it has regular pickups after January. The last column counts calendars where both dates and types matched the independent reading of the page.
+
+| Municipality | Not found or ambiguous | No regular pickups | 2026 only | Reached 2027 | Matched |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Roermond | 3 | 0 | 0 | 27 | 27 of 27 |
+| Barneveld | 8 | 0 | 4 | 18 | 22 of 22 |
+| Doetinchem with the local GFT+E rule | 2 | 0 | 5 | 23 | 28 of 28 |
+| Leiderdorp | 1 | 8 | 2 | 19 | 29 of 29 |
+
+No lookup failed or resolved at another collector.
+
+Barneveld, Doetinchem and Leiderdorp still exceed the limit of one missing calendar in 30. In a separate first draw for Doetinchem, the shared rules alone gave the correct dates for all 28 calendars but different types for 18. The repeat used the local `GREEN` rule documented on 22 December. Both draws had 5 of 28 calendars with 2026 pickups only.
+
+### Roermond (0957), 29 December 2026
+
+[Gemeente Roermond](https://www.roermond.nl/afval-inzameling) names Van Kaathoven and directs residents to MijnAfvalwijzer. The first row repeats the candidate survey above. The other two draws used the proposed registry entry.
+
+| Draw | Homes | Not found or ambiguous | 2026 only | Reached 2027 | Dates and types matched |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Candidate | 30 | 3 | 0 | 27 | 27 of 27 |
+| Admission | 30 | 3 | 1 | 26 | 27 of 27 |
+| Follow-up | 60 | 8 | 0 | 52 | 52 of 52 |
+
+No lookup failed or resolved at another collector. No dated type was unknown. The admission draw exceeded the limit of one missing calendar in 30. The larger draw passed on its own. The draws are separate and do not establish that the missing calendar was published.
+
+**Admission exception for Roermond only.** On 29 December 2026 the owner accepted the 60-home follow-up as evidence for admission despite the failed 30-home draw. All 52 calendars in the follow-up reached 2027 and matched the published dates and types. The usual nightly publication checks still apply. Review coverage immediately if they show another gap.
+
 ## Served municipalities (34), all runs
 
 | | Count |
@@ -179,6 +208,20 @@ The scheduled live check of 19 December (run 50469573549, seed 552775197) failed
 
 **The owner's decision of 19 December 2026:** keep the test failing (no tolerance) until MijnAfvalwijzer publishes 2027 for every home. If it still fails on 27 December 2026, move Horst aan de Maas to `excluded` until it is published. ROVA's De Bilt was taken out for the same reason, though as `upcoming`, ROVA's list for a move it cannot answer for yet. The recheck on 27 December uses 30 homes at a fresh seed, judged on its own.
 
+**The recheck of 27 December 2026: failed, so Horst aan de Maas is left out.** On main 5b32d864 under the mijnafvalwijzer lock, at seed 891675435:
+
+- 30 tried, 5 with a letter or addition.
+- 26 homes with 2027 and 2 with 2026 days only. That is 2 of 28 homes with a calendar, over the 1-in-30 bound, so the test fails: "next year is published for nearly every home".
+- 0 with no regular pickups, 0 placed elsewhere, 0 plain addresses and 2 units not found, 0 failed lookups.
+- 28 of 28 homes showed exactly the page's days, under the bins the page names.
+- The two short homes' 2026 types are Keukenafval, PACKAGES, PAPER and GREY: again a whole kerbside service with no 2027 day, not one stream ending.
+- The paper calendar (the oracle's other reading): 25 homes with both years, 2 with 2026 only, 1 with 2027 only.
+- The only unmapped dated type was the known `metaal|Metaal`.
+
+**A second run the same day found no short home, and does not bring it back.** Another session ran the same test on the same main at seed 2026122706, before the result above was known: 30 tried, 26 with 2027, 0 with 2026 days only, 1 plain address and 3 units not found, 26 of 26 homes with exactly the page's days. Over both runs that is 2 of 54 homes with a calendar. It does not show that the two short homes were published: at that share, 26 homes hold none about 4 times in 10. The decision asks for 2027 at every home, so the failed run stands.
+
+Horst aan de Maas is now under `excluded` in its own entry, with its own rules kept for its return. It comes back through a new admission run once MijnAfvalwijzer publishes 2027 for every home.
+
 ## Publication survey on 21 December 2026
 
 The live test drew 30 addresses per municipality from PDOK with seed `21122643`. Each candidate used the shared MijnAfvalwijzer rules. No lookup failed or resolved at another collector. All 198 pages compared matched the days shown by Kliko. The two publication columns count homes with regular pickups. A home with no regular pickups is separate from an address the site does not know.
@@ -215,6 +258,56 @@ A second run used the actual registry entries, seed `21122645` and 30 fresh addr
 | Lansingerland | 2 | 4 / 1 | 25 of 25 |
 
 A separate live check repeated both seeds through the served entries. For each unresolved address it used the live test’s independent `siteAnswer` check, including alternative spellings of letters and additions. The site confirmed all 27 as unknown (Veendam 9 and 9, Lansingerland 4 and 5). This includes 12 of the 14 Veendam units sampled. Kliko never substitutes the bare number’s calendar.
+
+## Katwijk (0537): homes without a schedule, and the nightly redraw (27 December 2026)
+
+Many random Katwijk homes have no kerbside schedule on MijnAfvalwijzer, and Kliko and the page agree on each one. On 27 December 2026 the nightly 6 (seed 629854829) had no home with next year's days and failed "random addresses here resolve with next year's pickups". Nothing was wrong:
+
+| Run | Homes | Next year's days | No schedule | Not found | Same days as the page | Failed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 14 nightly runs before 27 December | 84 | 54 | 29 | 1 | not kept | 0 |
+| The night of 27 December, rerun at its seed | 6 | 0 | 6 | 0 | 6 of 6 | 0 |
+| Fresh homes, seed 2712271 | 30 | 14 | 16 | 0 | 30 of 30 | 0 |
+
+At the share of the 14 runs (30 of 84 without next year's days) the nightly 6 miss about 1 night in 480; at the fresh run's (16 of 30) about 1 in 43. The share may have moved, or the runs were lucky: open, to be read from later nights.
+
+**The redraw.** The rule stays. The live test's first sample now redraws in Katwijk as Irado's does in Capelle aan den IJssel and Vlaardingen (`test/redraw.ts`, shared through `Redraw` in `@kliko/pdok/testing`). It runs only when none of the night's homes has next year's days and none breaks a rule. It then draws one more random home at a time, each compared with the page like the night's own, until one has next year's days, up to 12 homes in all. Reaching 12 fails the night. At the fresh run's share that is about 1 night in 1,900 ((16/30)^12); at the 14 runs' share, far less. Only a home without a schedule or one not found calls for another. A home not found has no page to compare with here, so the summary keeps comparing the night's share of them with earlier nights (below). Any other home stops the redraw: one with other days or bins than the page, an outage or a refusal (counted as failed, never as a home without a schedule), one with this year's days only (allowed 1 in 30 here, but never drawn away), one elsewhere, or one `NotListed`. Every redrawn home is in the night's counts and `strict` judges them all, so no rule is weakened. A redraw never runs in a recheck, and a recheck never follows a redraw: after a redraw the night has a home with next year's days and none with this year's only, or it has failed. The first sample's limit has room for the cap (360 s instead of 180 s); the test's timeout is unchanged. At most 6 homes are added, each with PDOK's draw and lookups, the page, and the page read again (about 6 requests, estimated, not counted), on the few nights that need them.
+
+**The price.** If half the homes with days went empty on the page and in Kliko alike, 6 homes would miss on about 10 nights in 100 at the 14 runs' share halved (27 of 84 with days) and 12 homes on about 1 in 100; at the fresh run's share halved (7 of 30), about 20 and 4 in 100. A fault that empties every page fails every night at the cap. A fault in Kliko's page reader alone (one that reads every page as empty) fails at once on `differentDays`, with no redraw. A fault in Kliko's address lookup alone would make homes not found, which call for another home; the summary's share of homes not found still says it. So the redraw is never silent. The report line has `redrawCap` every night, and `redrawn` and `redrawStop` on a night it ran. The nightly summary then says "redraw needed" in place of "no schedule for N of M" and of an "unusual" or "changed" share without a schedule or without days next year, but only when it found a home with days, nothing failed and every home had the page's days and bins. Normally that line appears for Katwijk on about 1 night in 43 at the fresh run's share. Several in a row are the early sign to look at.
+
+## Admitted 25 December 2026: Tynaarlo (1730), the owner's decisions of 24 December 2026
+
+Tynaarlo's own page (https://www.tynaarlo.nl/afval/afvalinzameling, read 24 December 2026) links "de afvalkalender 2026/2027 op Mijnafvalwijzer.nl". Two runs on 24 December are recorded under "Candidates surveyed the same day, not added" (seed 2412291 passed, seed 2412292 failed); they stay recorded as they are and are not reused.
+
+**The owner's decisions (24 December 2026), for Tynaarlo only.** They amend the decision of 17 December 2026 (a page whose heading names no town and that has no day stays unreadable and fails the municipality):
+
+- A page whose heading names a street but no town, and that has no collection day, is answered "Kliko cannot read this calendar for this address" (lasting, `unreadable`): never "not found", never "no pickups", never another address's days. The owner was told it concerns about 1 in 30 homes.
+- A page whose heading has only the house number and postcode, with neither street nor town, and no collection day, is answered the same way. The owner was told it was 5 of 120 pages over the two runs of 24 December.
+- A page with a street but no town and with days is read normally, as everywhere since #296. A page with only the house number and postcode and with days still fails, and so does any other heading the page Schema refuses. Elsewhere on MijnAfvalwijzer both forms without a day stay failed lookups that fail the municipality.
+- Both forms together are bounded in the live test (`test/tynaarlo.ts`): more than 3 in 30 sampled homes (6 in 60, 1 in the nightly six) fails with "look at it".
+
+**Paper.** Tynaarlo's paper is collected by local clubs and associations (tynaarlo.nl). No sampled home in either run of 24 December (49 and 51 homes with a calendar) has a paper day on MijnAfvalwijzer, in 2026 from late October or in 2027. The entry declares paper `uncarried`, so every answer for a Tynaarlo home says its calendar has no paper days, that clubs collect it and that the municipality lists the clubs and their days where known (5 of 9 routes had no 2027 dates on 24 December), never that paper is not collected (`Coverage.uncarried`). The live test fails when a sampled Tynaarlo home shows a paper day: the declaration is then out of date. It also counts each home's paper by year and fails on any Tynaarlo home whose paper stops.
+
+**Admission runs, chosen before any run:** seeds 2512251, then 2512252, 60 addresses each, through the served live test (`-t 'tynaarlo: Tynaarlo'`), at about one request a second, stopping at the first 403 or 429. Both must pass; either result counts. Both passed, on commit 7e4a9f5f (before the rebase onto main after #440), through `live3.sh` under the mijnafvalwijzer lock:
+
+| | Seed 2512251 | Seed 2512252 |
+| --- | --- | --- |
+| Addresses tried | 60 (10 with a letter or addition) | 60 (18 with a letter or addition) |
+| Regular pickups after January 2027 | 45 | 41 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 1 |
+| Not found, no letter or addition | 8 | 0 |
+| Not found, with a letter or addition | 4 | 13 |
+| Resolved at another collector | 0 | 0 |
+| Failed lookups | 0 | 0 |
+| Pages that name no town and have no day ("cannot read", bound 6) | 3 | 5 |
+| Homes with a paper day (declared `uncarried`) | 0 | 0 |
+| Paper by year: both / 2026 only / 2027 only / none | 0 / 0 / 0 / 45 | 0 / 0 / 0 / 42 |
+| Stopped types | none | none |
+| Dated types no rule covers | 0 | 0 |
+| Homes showing exactly the page's days (separate parser) | 45 of 45 | 42 of 42 |
+
+The two kinds of town-less page are counted together by the live test, as the bound requires. Over the four seeded runs of 24 and 25 December, 13 of 240 pages had no town and no day (5 of 120 on 24 December, 8 of 120 on 25 December): about 1 in 18, more often than the "about 1 in 30" and "5 of 120" the owner was told, though each run stayed within the bound. The owner decided on 25 December 2026, told these numbers (13 of 240, and the 8 plain addresses not found in seed 2512251), to serve Tynaarlo.
 
 ## Admitted 20 December 2026: Bladel (1728)
 
@@ -354,7 +447,7 @@ Each was surveyed with 30 addresses (`KLIKO_LIVE_CODES`):
 | Oegstgeest | 0579 | 0 of 25 have 2027 |
 | Lansingerland | 1621 | 0 of 28 have 2027 |
 | Veendam | 0047 | 0 of 21 have 2027 |
-| Tynaarlo | 1730 | 2 unreadable pages (fails at once), and 1 of 23 homes lacks 2027. Rerun with the same seed: the 2 pages have a heading that names only the house number and postcode, with no street or town, a form the page Schema refuses. Read with a parser that accepted it (local, not shipped), both had no bins at all, which is not proof that the address has none, so the SDK keeps such a page unavailable (decision of 17 December 2026). The same run found 5 sampled addresses not found (2 plain, 3 with a suffix) and failed the 1-in-30 rule (22 homes with 2027, 1 this year only). **Rechecked 20 and 21 December 2026, still left out.** #294 read a heading that names no town, and two runs passed (seeds 131793865 and 759708226: 25 of 30 with 2027, 0 with 2026 only, 26 of 26 matching the page). But each counted 1 town-less page with no day as "no kerbside pickups", which the decision above rules out. #296 restored the decision: such a page is unreadable. On 21 December on main (seed 164808816, 30 tried, 7 with a letter or addition): 1 failed lookup, "the page heading names no town and the page has no calendar"; 19 with 2027, 0 with 2026 only, 3 plain addresses and 7 units not found, 19 of 19 matching the page. Tynaarlo stays out while a sampled page like that fails at once |
+| Tynaarlo | 1730 | 2 unreadable pages (fails at once), and 1 of 23 homes lacks 2027. Rerun with the same seed: the 2 pages have a heading that names only the house number and postcode, with no street or town, a form the page Schema refuses. Read with a parser that accepted it (local, not shipped), both had no bins at all, which is not proof that the address has none, so the SDK keeps such a page unavailable (decision of 17 December 2026). The same run found 5 sampled addresses not found (2 plain, 3 with a suffix) and failed the 1-in-30 rule (22 homes with 2027, 1 this year only). **Rechecked 20 and 21 December 2026, still left out.** #294 read a heading that names no town, and two runs passed (seeds 131793865 and 759708226: 25 of 30 with 2027, 0 with 2026 only, 26 of 26 matching the page). But each counted 1 town-less page with no day as "no kerbside pickups", which the decision above rules out. #296 restored the decision: such a page is unreadable. On 21 December on main (seed 164808816, 30 tried, 7 with a letter or addition): 1 failed lookup, "the page heading names no town and the page has no calendar"; 19 with 2027, 0 with 2026 only, 3 plain addresses and 7 units not found, 19 of 19 matching the page. Tynaarlo stays out while a sampled page like that fails at once. **Measured 24 December 2026, still left out.** The owner said yes that day to answering a page whose heading names no town (and which has no calendar) "cannot read" in Tynaarlo, at about 1 in 30, amending the decision of 17 December. Two seeds chosen in advance, 60 addresses each, ran with that exception and a bound of 6 such pages in 60 (not merged): seed 2412291 passed (49 with 2027, 0 with 2026 only, 1 plain address and 8 units not found, 2 town-less pages, 49 of 49 matching the page); seed 2412292 failed (51 with 2027, 0 with 2026 only, 1 plain address and 5 units not found, 2 town-less pages, and 1 page whose heading the Schema refuses, "the page heading is not in the expected form", also on retry; 51 of 51 matching the page). Seed 2412292 replayed once the same evening with the same counts, recording only that page's shape: its heading has a house number and a postcode but no street and no town, and the page has no days, the form already seen on 17 December. The exception of 24 December names pages without a town only; whether it covers this form is the owner's question. In all, 5 of 120 pages were unreadable (about 1 in 24). No sampled home (49 and 51) has a paper day on MijnAfvalwijzer, in 2026 from late October or in 2027, while tynaarlo.nl says clubs collect paper: Kliko would not know Tynaarlo's paper days. Admission needs a notice for that, the owner's answer on the other heading form, and two fresh passing seeds chosen in advance. Seed 2412292 stays recorded as failed. **Admitted 25 December 2026**, see "Admitted 25 December 2026: Tynaarlo (1730)" |
 | Doetinchem | 0222 | 1 of 25 lacks 2027, and its GFT label ("Groente, Fruit, Tuinafval en Etensresten") has no rule yet |
 
 ## Admitted 17 December 2026: Oss (0828)
@@ -483,3 +576,20 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Lansingerland | 1621 | 2312233 | 30 | 30 | 25 | 0 | 0 | 5 | 0 | 25 | Passed |
 | Oirschot | 0823 | 2312233 | 30 | 30 | 26 | 0 | 0 | 4 | 0 | 26 | Passed |
 | Zoetermeer | 0637 | 2312233 | 30 | 30 | 20 | 0 | 5 | 5 | 0 | 25 | Passed |
+
+## December baselines, 27 December 2026
+
+Counted while MijnAfvalwijzer still showed 2026, so that a January run at the same seed can compare the same homes. Main at `5b32d864`, `KLIKO_LIVE_CODES` with `KLIKO_LIVE_SAMPLES=30`. Counts only; nothing was admitted. A January run compares only if it draws the same number of homes from the same `holds` (the number of addresses PDOK gives for the area). Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | `holds` | Next year | This year only | No schedule | Not found | Same days |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sint-Michielsgestel | 0845 | 2712845 | 13,820 | 26 | 0 | 0 | 4 | 26 of 26 |
+| Boxtel | 0757 | 501757 | 16,831 | 21 | 0 | 1 | 7 + 1 | 22 of 22 |
+| Utrechtse Heuvelrug | 1581 | 2711581 | 27,796 | 0 | 23 | 0 | 2 + 5 | 23 of 23 |
+| Lopik | 0331 | 501331 | 6,935 | 0 | 22 | 0 | 2 + 6 | 22 of 22 |
+| Oegstgeest | 0579 | 501579 | 12,577 | 0 | 21 | 5 | 4 + 0 | 26 of 26 |
+
+- **Sint-Michielsgestel** has 2027 here now; on 17 December 0 of 28 homes had. It moves to Afvalstoffendienst on 1 January, so its recheck stays on 2 January, at Opzet first. Of the types collected in autumn, `GREEN`, `GREY` and `PACKAGES` each stop at 2 homes.
+- **Boxtel** has 2027 here now; on 21 December none of 28 homes had a regular pickup after January 2027. Its `plastic|Plastic verpakkingsmateriaal` has no rule in the shared set, so the types differ at all 22 homes.
+- **Boxtel's admission run failed the same day.** With `plastic|Plastic verpakkingsmateriaal` as `PACKAGES` in Boxtel only, at seed 2712757 (`holds` 16,831): 30 tried, 5 of them units; 24 next year, 1 this year only, 0 without a schedule, 3 + 2 not found. Days and types were the same as the site's at all 25 homes. The one home had PMD and paper in 2026 and nothing dated in 2027, and the rule allows none. Among the other homes, `GREY`, `GREEN` and `PAPER` each stop at one (the counts don't say whether it is the same home). All other rounds run to November or December 2027. Recheck on 5 January at the same seed first: if the site has dropped 2026 by then, that home will look like one without bins.
+- **Oegstgeest**: the 5 homes without a schedule have none on the site either.

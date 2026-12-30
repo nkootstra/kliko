@@ -197,8 +197,93 @@ const breakdownTable = (b: Breakdown): ReadonlyArray<string> => [
   "Only municipalities a registry names are counted here. The inventory's \"sdk-not-admitted\" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than \"left out\" (see docs/INVENTORY.md)."
 ]
 
-/** The section between {@link START} and {@link END}, markers included. */
-export const markdown = (all: ReadonlyArray<Entry>): string => {
+/** A province and its municipalities, from the inventory's data (`docs/inventory/`), so the list can show those no registry names too. */
+export interface Province {
+  readonly name: string
+  readonly municipalities: ReadonlyArray<Inventory.Research>
+}
+
+/** One municipality as a resident looks it up: its rows, and whether Kliko answers for it (from a recorded first day counts, as in {@link municipalityCount}). */
+interface Lookup {
+  readonly name: string
+  readonly covered: boolean
+  readonly rows: ReadonlyArray<string>
+}
+
+/** Where a resident of a municipality no registry names finds their pickup days instead. */
+const officialPage = (research: Inventory.Research): string =>
+  Option.match(Option.fromUndefinedOr(research.calendar), { onNone: () => "|", onSome: (page) => `[official calendar page](${page}) |` })
+
+const lookup = (entries: ReadonlyArray<Entry>, served: ReadonlyArray<Row>, research: Inventory.Research): Lookup => {
+  const rows = Arr.filter(served, (row) => row.municipality.code === research.code)
+  const paused = Arr.filter(entries, (e) => e.paused !== undefined && Arr.some(e.served, (s) => s.code === research.code))
+  const named = Arr.flatMap(entries, (e) => [
+    ...(Arr.contains(paused, e) ? [{ municipality: research, entry: e, from: "" }] : []),
+    ...Arr.map(e.excluded, (x) => ({ municipality: x.municipality, entry: e, from: "" })),
+    ...Arr.map(e.upcoming ?? [], (u) => ({ municipality: u.municipality, entry: e, from: ` (from ${u.from}, not verified yet)` }))
+  ]).filter((row) => row.municipality.code === research.code)
+  const name = Option.match(Arr.head([...rows, ...named]), { onNone: () => research.name, onSome: (row) => row.municipality.name })
+  const firstDay = Arr.head(Arr.sort(Arr.getSomes(Arr.map(rows, firstDayOf)), Order.String))
+  const uncovered = (answer: string): Lookup => ({
+    name,
+    covered: false,
+    rows: Arr.isReadonlyArrayNonEmpty(named)
+      ? Arr.map(named, (row) => `| ${name} | ${answer} | ${link(row.entry)}${row.from} | ${row.entry.platform} |`)
+      : [`| ${name} | ${answer} | ${officialPage(research)} |`]
+  })
+  const covered = (answer: string): Lookup => ({
+    name,
+    covered: true,
+    rows: Arr.map(rows, (row) => `| ${name} | ${answer} | ${link(row.entry)}${untilOf(row)} | ${row.entry.platform} |`)
+  })
+  return Match.value(Inventory.klikoOf(entries, research).status).pipe(
+    Match.when("admitted", () => covered("Yes")),
+    Match.when("partial", () => covered("Some addresses")),
+    Match.when("future-dated", () => covered(Option.match(firstDay, { onNone: () => "Later", onSome: (day) => `From ${day}` }))),
+    Match.when("upcoming-unverified", () => uncovered("Not yet ([planned](#announced-moves))")),
+    Match.when("sdk-not-admitted", () =>
+      uncovered(
+        Arr.isReadonlyArrayNonEmpty(paused)
+          ? "No ([paused](#left-out-and-why))"
+          : Arr.isReadonlyArrayNonEmpty(named) ? "No ([why](#left-out-and-why))" : "No ([details](docs/INVENTORY.md))"
+      )),
+    Match.when("unsupported-platform", () => uncovered("No ([details](docs/INVENTORY.md))")),
+    Match.when("unknown", () => uncovered("No ([details](docs/INVENTORY.md))")),
+    Match.exhaustive
+  )
+}
+
+/** Every municipality under its province, covered or not, so a resident finds theirs either way. */
+const provinceList = (entries: ReadonlyArray<Entry>, served: ReadonlyArray<Row>, provinces: ReadonlyArray<Province>): ReadonlyArray<string> => {
+  const sections = Arr.map(
+    Arr.sort(provinces, Order.mapInput(Order.String, (p: Province) => p.name)),
+    (p) => ({
+      name: p.name,
+      members: Arr.sort(Arr.map(p.municipalities, (m) => lookup(entries, served, m)), Order.mapInput(Order.String, (m: Lookup) => m.name))
+    })
+  )
+  return [
+    "### Find your municipality",
+    "",
+    "Each province lists all its municipalities, including the ones Kliko does not cover.",
+    "",
+    "| Province | Covered | Municipalities |",
+    "| --- | ---: | ---: |",
+    ...Arr.map(sections, ({ name, members }) =>
+      `| [${name}](#${name.toLowerCase()}) | ${Arr.filter(members, (m) => m.covered).length} | ${members.length} |`),
+    ...Arr.flatMap(sections, ({ name, members }) => [
+      "",
+      `### ${name}`,
+      "",
+      "| Municipality | Covered | Collector | Platform |",
+      "| --- | --- | --- | --- |",
+      ...Arr.flatMap(members, (m) => m.rows)
+    ])
+  ]
+}
+
+/** The section between {@link START} and {@link END}, markers included. With `provinces`, the municipalities stand under theirs. */
+export const markdown = (all: ReadonlyArray<Entry>, provinces: ReadonlyArray<Province> = []): string => {
   const entries = Arr.filter(all, (entry) => entry.paused === undefined)
   const pausedRows = servedRows(Arr.filter(all, (entry) => entry.paused !== undefined))
   const served = servedRows(entries)
@@ -231,11 +316,17 @@ export const markdown = (all: ReadonlyArray<Entry>): string => {
     `on ${platforms.length} platforms (${Arr.join(Arr.map(platforms, (p) => `${p}: ${collectorCount(p)}`), ", ")}), ` +
     `last verified on ${Arr.join(verified, ", ")}.`,
     "",
-    ...breakdownTable(breakdown(all)),
+    ...(Arr.isReadonlyArrayNonEmpty(provinces)
+      ? [...provinceList(all, served, provinces), "", "### In numbers", "", ...breakdownTable(breakdown(all))]
+      : [
+        ...breakdownTable(breakdown(all)),
+        "",
+        "| Municipality | Collector | Platform |",
+        "| --- | --- | --- |",
+        ...Arr.map(served, (row) => `| ${row.municipality.name} | ${link(row.entry)}${untilOf(row)} | ${row.entry.platform} |`)
+      ]),
     "",
-    "| Municipality | Collector | Platform |",
-    "| --- | --- | --- |",
-    ...Arr.map(served, (row) => `| ${row.municipality.name} | ${link(row.entry)}${untilOf(row)} | ${row.entry.platform} |`),
+    "### Left out, and why",
     "",
     "Left out, though the collector uses the same system:",
     "",
@@ -257,6 +348,8 @@ export const markdown = (all: ReadonlyArray<Entry>): string => {
     ...(Arr.isReadonlyArrayNonEmpty(upcoming)
       ? [
         "",
+        "### Announced moves",
+        "",
         "Coming: announced moves to a collector Kliko serves, added once the new collector's calendar is verified:",
         "",
         "| Municipality | From | Collector | Until then |",
@@ -270,10 +363,10 @@ export const markdown = (all: ReadonlyArray<Entry>): string => {
 }
 
 /** `readme` with its coverage section replaced; unchanged if it has no markers. */
-export const replaceIn = (readme: string, entries: ReadonlyArray<Entry>): string => {
+export const replaceIn = (readme: string, entries: ReadonlyArray<Entry>, provinces: ReadonlyArray<Province> = []): string => {
   const start = readme.indexOf(START)
   const end = readme.indexOf(END)
-  return start === -1 || end === -1 ? readme : readme.slice(0, start) + markdown(entries) + readme.slice(end + END.length)
+  return start === -1 || end === -1 ? readme : readme.slice(0, start) + markdown(entries, provinces) + readme.slice(end + END.length)
 }
 
 /** The distinct platforms with a collector that serves somewhere: a paused platform does not count. */

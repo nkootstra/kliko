@@ -11,6 +11,7 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import * as Cause from "effect/Cause"
@@ -230,6 +231,57 @@ describe("Calendar.pickups", () => {
       assert.strictEqual(error._tag, "InvalidParameters")
       yield* calendar.pickups(located, { from, to: PlainDate.addDays(from, 731) })
     }))
+
+  it.effect.prop(
+    "takes a range of at most two years, and no question asks a collector for more, across a switch too",
+    {
+      from: Schema.Int.check(Schema.isBetween({ minimum: -400, maximum: 400 })),
+      length: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3000 })),
+      // Half the lengths sit within three days of the limit, so both sides of it come up every run.
+      atEdge: Schema.Boolean,
+      edge: Schema.Int.check(Schema.isBetween({ minimum: -3, maximum: 3 }))
+    },
+    ({ atEdge, edge, from, length }) =>
+      Effect.gen(function*() {
+        yield* at("2027-01-01T10:00:00Z")
+        const muni = Testing.testMunicipality
+        const spans = yield* Ref.make<ReadonlyArray<number>>([])
+        const recording = (fake: Collector.WasteCollector): Collector.WasteCollector => ({
+          ...fake,
+          schedules: (query) => Effect.andThen(Ref.update(spans, (s) => [...s, PlainDate.daysBetween(query.from, query.to)]), fake.schedules(query))
+        })
+        const before = yield* Testing.makeFake({
+          id: "old",
+          coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: PlainDate.PlainDate.make("2027-01-03"), to: "Nieuw" }] }
+        })
+        const after = yield* Testing.makeFake({
+          id: "new",
+          coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: PlainDate.PlainDate.make("2027-01-04") }] }
+        })
+        const calendar = yield* calendarOver(recording(before), recording(after))
+        const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        const today = PlainDate.PlainDate.make("2027-01-01")
+        const days = atEdge ? Calendar.MAX_PICKUPS_RANGE_DAYS + edge : length
+        const range = { from: PlainDate.addDays(today, from), to: PlainDate.addDays(today, from + days) }
+        const tooLong = days > Calendar.MAX_PICKUPS_RANGE_DAYS
+        for (const exit of [yield* Effect.exit(Effect.asVoid(calendar.pickups(house, range))), yield* Effect.exit(Effect.asVoid(calendar.answer(house, range)))]) {
+          if (tooLong) assert.strictEqual(Exit.isFailure(exit) ? Option.getOrUndefined(Exit.findErrorOption(exit))?._tag : "succeeded", "InvalidParameters")
+          else assert.isTrue(Exit.isSuccess(exit), `a range of ${days} days is answered`)
+        }
+        yield* calendar.knownUntil(house, range)
+        yield* calendar.unresolved(house, range)
+        yield* calendar.upcoming(house, { days: Math.min(days, Calendar.MAX_RANGE_DAYS) })
+        yield* calendar.next(house)
+        yield* calendar.answerNext(house)
+        yield* calendar.on(house, range.from)
+        const asked = yield* Ref.get(spans)
+        assert.isAbove(asked.length, 0)
+        for (const span of asked) assert.isAtMost(span, Calendar.MAX_PICKUPS_RANGE_DAYS, "one schedules question")
+      })
+,
+    // Eight questions over two collectors a run; half the runs sit at the limit, so 40 still try both sides of it often.
+    { arbitrary: { runs: 40 } }
+  )
 })
 
 describe("Calendar.knownUntil", () => {
@@ -812,6 +864,49 @@ describe("Calendar questions", () => {
       const pickups = yield* calendar.upcoming(home_, { days: 40, types: [PickupType.Grey, PickupType.Tree] })
       assert.deepStrictEqual(summary(pickups), ["2027-01-02 GREY +23", "2027-01-09 TREE +30"])
     }))
+
+  describe("one bin for residual waste and packaging, from 1 January", () => {
+    const day = PlainDate.PlainDate.make
+    const combined = Effect.gen(function*() {
+      yield* at("2026-12-28T12:00:00Z")
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Testing.testAddress("1000000001", "1", null, null),
+          schedules: [
+            { type: PickupType.Grey, dates: [day("2026-12-04")] },
+            { type: PickupType.Packages, dates: [day("2026-12-30")] },
+            { type: PickupType.ResidualAndPackages, dates: [day("2027-01-08"), day("2027-01-22")] },
+            { type: PickupType.Paper, dates: [day("2027-01-05")] }
+          ]
+        }]
+      })
+      const calendar = yield* calendarOver(fake)
+      return { calendar, home_: yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 }) }
+    })
+
+    it.effect("answers the next grey and the next packaging pickup, under its own name", () =>
+      Effect.gen(function*() {
+        const { calendar, home_ } = yield* combined
+        const next = (type: PickupType.PickupType) =>
+          Effect.map(calendar.answerNext(home_, type), (a) => Option.map(a.next, (p) => `${p.date} ${PickupType.key(p.type)}`))
+        assert.deepStrictEqual(yield* next(PickupType.Grey), Option.some("2027-01-08 GREY_PACKAGES"))
+        assert.deepStrictEqual(yield* next(PickupType.Packages), Option.some("2026-12-30 PACKAGES"), "the old bag round comes first")
+        assert.deepStrictEqual(yield* next(PickupType.Paper), Option.some("2027-01-05 PAPER"))
+        assert.deepStrictEqual(yield* next(PickupType.Green), Option.none())
+      }))
+
+    it.effect("is in a list of grey pickups, once when both its types are asked", () =>
+      Effect.gen(function*() {
+        const { calendar, home_ } = yield* combined
+        const listed = (types: ReadonlyArray<PickupType.PickupType>) => Effect.map(calendar.upcoming(home_, { days: 14, types }), summary)
+        assert.deepStrictEqual(yield* listed([PickupType.Grey]), ["2027-01-08 GREY_PACKAGES +11"])
+        assert.deepStrictEqual(
+          yield* listed([PickupType.Grey, PickupType.Packages]),
+          ["2026-12-30 PACKAGES +2", "2027-01-08 GREY_PACKAGES +11"]
+        )
+        assert.deepStrictEqual(yield* listed([PickupType.ResidualAndPackages]), ["2027-01-08 GREY_PACKAGES +11"], "not the separate bag")
+      }))
+  })
 
   it.effect.each([-1, 1.5, 367])("rejects a window of %s days", (days) =>
     Effect.gen(function*() {

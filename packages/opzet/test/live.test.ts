@@ -17,7 +17,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -27,11 +27,11 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
-import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
+import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType, toUnavailable } from "../src/index.ts"
 import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveStart.ts"
 import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
-import { RawEntry, RawStream, sample } from "./liveClassify.ts"
+import { latchOf, RawEntry, RawStream, sample, type SampleTally } from "./liveClassify.ts"
 import { judgeUndated } from "./undated.ts"
 import * as Watches from "./watches.ts"
 
@@ -104,23 +104,30 @@ describe("guardUndated", () => {
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
 
-/** The first sample's time limit, as before the recheck; a recheck gets its own. */
-const FIRST_LIMIT = 180_000
+/** `KLIKO_LIVE_SAMPLES` homes per municipality (6 nightly, 30 or more to admit): read here too, for the tests' timeouts. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+
+/** The first sample's time limit, growing with the sample (`LiveSample.firstLimit`: 180 s for six homes); a recheck gets its own. */
+const FIRST_LIMIT = LiveSample.firstLimit(SAMPLES)
 const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
 /** Every rule but next year's calendar (see `judge.ts`): these fail at once, on the first sample and on a recheck. */
-export const strict = (tally: Pick<Tally, "failed" | "differentDays" | "unknownTypes" | "elsewhere">) => {
+export const strict = (tally: Pick<Tally, "failed" | "differentDays" | "differentTypes" | "unknownTypes" | "elsewhere">) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the deployment publishes")
+  assert.deepStrictEqual(tally.differentTypes, [], "Kliko shows each day under the bins the deployment publishes")
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated stream is mapped or known")
   // One municipality, one collector: an address here that Kliko routes to another collector is a registry fault.
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
 }
 
 describe("strict", () => {
-  const clean = { failed: [], differentDays: [], unknownTypes: [], elsewhere: 0 }
+  const clean = { failed: [], differentDays: [], differentTypes: [], unknownTypes: [], elsewhere: 0 }
 
   it("passes a clean sample", () => strict(clean))
+
+  it("fails when Kliko shows a day under another bin than the deployment publishes", () =>
+    assert.throws(() => strict({ ...clean, differentTypes: ["differs:1 missing, 1 extra"] }), "under the bins the deployment publishes"))
 
   it("fails when an address resolves at another collector", () =>
     assert.throws(() => strict({ ...clean, elsewhere: 1 }), "no address resolves at another collector"))
@@ -185,7 +192,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 
   Arr.map(hostBlocks(cases), (block) =>
     describe(block.name, { concurrent: true }, () => {
-      it.live.each(block.cases)("%s: %s", ([deployment, municipality]) =>
+      it.live.each(Arr.map(block.cases, ([deployment, municipality]) => ({ deployment, municipality })))("$deployment.id: $municipality.name", ({ deployment, municipality }) =>
         Effect.gen(function*() {
           const samples = yield* LiveSample.samplesWanted
           // A deployment that starts here later, after another deployment, is asked alone until its first day.
@@ -202,7 +209,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
           // The first sample and any recheck ask through the same stack, so dated switches are honoured in both.
           const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
             effect.pipe(Effect.provide(stackOver(collectorsFor(deploymentsFor(Deployment.deployments, deployment, municipality, today)))))
-          const tally = yield* ask(sample(deployment, municipality, samples)).pipe(Effect.timeout(FIRST_LIMIT))
+          // Cut off, it writes the homes judged so far, marked incomplete, and fails (`LiveSample.firstSample`).
+          const tally = yield* LiveSample.firstSample(
+            samples,
+            FIRST_LIMIT,
+            (progress: (sofar: SampleTally) => void) => ask(sample(deployment, municipality, samples, Option.none(), progress)),
+            (line) => LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...line })
+          )
           // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
           LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })
           strict(tally)
@@ -238,7 +251,7 @@ const undatedCases = Arr.flatMap(Deployment.deployments, (deployment) =>
 
 // Skipped while no deployment lists one: a suite without tests fails the run.
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || undatedCases.length === 0)("live: streams listed as not dated yet", () => {
-  it.live.each(undatedCases)("%s: %s, %s not dated yet", ([deployment, municipality, icon]) =>
+  it.live.each(Arr.map(undatedCases, ([deployment, municipality, icon]) => ({ deployment, municipality, icon })))("$deployment.id: $municipality.name, $icon not dated yet", ({ deployment, municipality, icon }) =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
       const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
@@ -293,22 +306,28 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || undatedCases.length === 0)(
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("live: candidate municipalities", () => {
-  it.live.each(candidates)("%s: candidate %s", ([deployment, code]) => {
+  it.live.each(Arr.map(candidates, ([deployment, code]) => ({ deployment, code })))("$deployment.id: candidate $code", ({ deployment, code }) => {
     // Only the candidate: the deployment's own handovers and starts name municipalities this survey does not serve.
     const candidate: Deployment.Deployment = { ...deployment, served: [Municipality.make(code, code)], excluded: [], handovers: [], starts: [] }
     return Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
-      const tally = yield* sample(candidate, Municipality.make(code, code), samples)
+      // A survey of 30 or more homes outlasted a fixed 180 s; cut off, it writes how far it got, marked incomplete.
+      const tally = yield* LiveSample.firstSample(
+        samples,
+        FIRST_LIMIT,
+        (progress) => sample(candidate, Municipality.make(code, code), samples, Option.none(), progress),
+        (line) => LiveSample.report({ deployment: deployment.id, code, candidate: true, ...line })
+      )
       LiveSample.report({ deployment: deployment.id, code, candidate: true, ...tally })
     }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
-  }, 180_000)
+  }, FIRST_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
   const servedCodes = Arr.flatMap(Deployment.deployments, (d) => Arr.map(d.served, (m) => m.code))
   const cases = Arr.flatMap(Deployment.deployments, (deployment) => Arr.map(deployment.excluded, (e) => [deployment, e.municipality] as const))
 
-  it.live.each(cases)("%s: %s never reaches the deployment that leaves it out", ([deployment, municipality]) =>
+  it.live.each(Arr.map(cases, ([deployment, municipality]) => ({ deployment, municipality })))("$deployment.id: $municipality.name never reaches the deployment that leaves it out", ({ deployment, municipality }) =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
       // PDOK sometimes returns no address for a random offset: draw again rather than fail.
@@ -328,6 +347,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
 /** Homes asked each night per partly published municipality: enough to find one still waiting where many do. */
 const PARTLY_HOMES = 4
 
+/** The watch's first draw: four homes, whatever `KLIKO_LIVE_SAMPLES` says, so 180 s as before. */
+const WATCH_LIMIT = LiveSample.firstLimit(PARTLY_HOMES)
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published municipalities", () => {
   const cases = Arr.flatMap(Watches.PARTLY_PUBLISHED, (w) =>
     Option.match(Arr.findFirst(Deployment.deployments, (d) => d.id === w.deployment), {
@@ -338,12 +360,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published munic
   it("every watched municipality is still left out at its deployment", () => assert.strictEqual(cases.length, Watches.PARTLY_PUBLISHED.length))
 
   // Asked at the deployment alone, like a candidate. See Watches.partlyCounts: not yet while any home waits.
-  it.live.each(cases)("%s: %s not due while a home waits for its calendar", ([deployment, municipality, year]) => {
+  it.live.each(Arr.map(cases, ([deployment, municipality, year]) => ({ deployment, municipality, year })))("$deployment.id: $municipality.name not due while a home waits for its calendar", ({ deployment, municipality, year }) => {
     const candidate: Deployment.Deployment = { ...deployment, served: [municipality], excluded: [], handovers: [], starts: [] }
     // A home with no pickups left is judged by the deployment's calendar for the year before the one it waits for.
     const draw = (n: number) => sample(candidate, municipality, n, Option.some(year - 1))
     return Effect.gen(function*() {
-      const first = yield* draw(PARTLY_HOMES).pipe(Effect.timeout(FIRST_LIMIT))
+      const first = yield* draw(PARTLY_HOMES).pipe(Effect.timeout(WATCH_LIMIT))
       LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${year} partly published watch`, ...first })
       // Where few homes wait, four without one is luck as often as not: a clean four is judged again at 30 fresh homes, on those alone.
       const { counts, recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.gadCounts, draw).pipe(Effect.timeout(RECHECK_LIMIT))
@@ -362,7 +384,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published munic
         )
       )
     }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
-  }, FIRST_LIMIT + RECHECK_LIMIT + 10_000)
+  }, WATCH_LIMIT + RECHECK_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every deployment's own answers", () => {
@@ -371,7 +393,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every deployment's own
       const api = (yield* Opzet).forDeployment(deployment)
       // 0000ZZ cannot exist: Dutch postcodes start at 1000.
       const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
-      const error = yield* Effect.flip(api.findAddresses(query))
-      assert.strictEqual(error._tag, "AddressNotFound")
+      // Through the host's latch: asked only while the host answers, and its refusal or outage stops the host.
+      const outcome = yield* latchOf(deployment).guard(
+        Effect.flip(api.findAddresses(query)).pipe(
+          Effect.map((error): string =>
+            error._tag === "AddressNotFound" ? error._tag : LiveOutcome.failed(toUnavailable(deployment.name, error))),
+          Effect.catch(() => Effect.succeed("failed:an address was found"))
+        )
+      )
+      assert.strictEqual(outcome, "AddressNotFound")
     }).pipe(Effect.provide(sdk)), 30_000)
 })

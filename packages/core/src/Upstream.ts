@@ -587,6 +587,8 @@ export interface KeptAnswers<K, A, E> {
   readonly get: (key: K) => Effect.Effect<A, E>
   /** Keeps an answer the SDK got another way (its lookup's), for the call that follows. */
   readonly keep: (key: K, answer: A) => Effect.Effect<void>
+  /** Drops the answer kept for `key`, if any: the next `get` asks again. For an SDK whose newer look at the address did not give an answer to keep. */
+  readonly forget: (key: K) => Effect.Effect<void>
 }
 
 /**
@@ -625,7 +627,8 @@ export const keepAnswers = <K, A, E>(
             onSome: Effect.succeed,
             onNone: () => Effect.tap(lookup(key), (answer) => Cache.set(answers, key, answer))
           })),
-      keep: (key, answer) => Cache.set(answers, key, answer)
+      keep: (key, answer) => Cache.set(answers, key, answer),
+      forget: (key) => Cache.invalidate(answers, key)
     })
   )
 }

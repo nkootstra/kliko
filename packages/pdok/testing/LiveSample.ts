@@ -327,9 +327,16 @@ const drawFromCell = Effect.fn("LiveSample.drawFromCell")(function*(area: Area, 
   return yield* draw(CELL_TRIES)
 })
 
-/** One draw: the area's count (PDOK's `numFound`) and the address the draw picks, if any. */
-const drawOne = Effect.fn("LiveSample.drawOne")(function*(area: Area, source: Draws) {
-  const total = yield* available(area)
+/**
+ * One draw: the area's count (PDOK's `numFound`, from `count`: by default asked again) and the address the draw picks,
+ * if any.
+ */
+const drawOne = Effect.fn("LiveSample.drawOne")(function*(
+  area: Area,
+  source: Draws,
+  count: Effect.Effect<number, SampleFailed, HttpClient.HttpClient> = available(area)
+) {
+  const total = yield* count
   if (total === 0) return { total, sampled: Option.none<Sampled>() }
   const doc = total <= MAX_START
     ? (yield* readDocs(addressSearch(area, 1, yield* source.nextInt(areaKey(area), 0, total)))).response.docs[0]
@@ -390,18 +397,23 @@ interface Drawing {
 }
 
 /**
- * `samples` addresses in the area, drawn one after another. A draw that fails or comes back empty is drawn again,
- * after `FAILED_DRAW_PAUSE` if it failed, up to `samples × DRAWS_PER_SAMPLE` draws in all (each two PDOK
- * requests, up to four where cells come back empty); if that still leaves fewer than `samples`, it fails with
- * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
+ * `samples` addresses in the area, drawn one after another. The area is counted once, by the first draw whose count
+ * answers, and every later draw of the sample reads that count: one request each, up to three where cells come back
+ * empty. The draws are the same as if each had counted, since a draw depends only on the seed, the key, the index and
+ * the count. A draw that fails or comes back empty is drawn again, after `FAILED_DRAW_PAUSE` if it failed, up to
+ * `samples × DRAWS_PER_SAMPLE` draws in all; if that still leaves fewer than `samples`, it fails with `SampleShort`
+ * (counts only), so a live test never passes on fewer homes than it asked for without saying so.
  * A draw PDOK refuses (403 or 429, `isRefused`) is never drawn again: the sample fails at once with `SampleShort`,
  * its `refused` set to the status, and the draws line says so too. So does a draw after a refusal anywhere in the
  * test file (`refusal`), without asking PDOK.
  */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number, source: Draws = draws) {
   const most = samples * DRAWS_PER_SAMPLE
-  // PDOK's count at the last draw that got one, for the draws line (`reportDraws`); -1 when none did.
+  // PDOK's count of the area, once it answered: for every later draw, and for the draws line (`reportDraws`, -1 when
+  // no count answered). A failed count is not kept, so the next draw counts again.
   const holds = yield* Ref.make(-1)
+  const count = Effect.flatMap(Ref.get(holds), (known) =>
+    known >= 0 ? Effect.succeed(known) : Effect.tap(available(area), (total) => Ref.set(holds, total)))
   const draw = (so: Drawing): Effect.Effect<ReadonlyArray<Sampled>, SampleShort, HttpClient.HttpClient> =>
     so.got.length >= samples
       ? Effect.succeed(so.got)
@@ -409,8 +421,7 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
       ? Effect.fail(new SampleShort({ wanted: samples, got: so.got.length, failed: so.failed, empty: so.empty }))
       // After a failed draw (a PDOK blip, a 5xx) the next one waits, so failures cannot spend the budget at once;
       // an empty draw is an answer, and the next one follows at once. No wait once the draws run out.
-      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, drawOne(area, source)).pipe(
-        Effect.tap(({ total }) => Ref.set(holds, total)),
+      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, drawOne(area, source, count)).pipe(
         Effect.map(({ sampled }) =>
           Option.match(sampled, {
             onNone: (): Drawing => ({ ...so, empty: so.empty + 1, lastFailed: false }),
@@ -432,9 +443,9 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
 /**
  * Counts only: one line per area sampled (`randomAddresses`), for a rerun at the run's seed to check it met the same
  * draws. `drawn` is how many draws the area's key has taken in this test file so far (failed and empty ones included),
- * `holds` PDOK's count of addresses there at the last draw. The draws are a function of the seed, the key, the index
- * and that count alone, so a rerun whose lines show the same `holds` and `drawn` made the same draws (the
- * same homes, unless PDOK reordered its rows). The filter is the test's own (a town or district), never an address.
+ * `holds` PDOK's count of addresses there, read once per sample (-1 when no count answered). The draws are a function
+ * of the seed, the key, the index and that count alone, so a rerun whose lines show the same `holds` and `drawn` made
+ * the same draws (the same homes, unless PDOK reordered its rows). The filter is the test's own (a town or district), never an address.
  */
 export const reportDraws = (area: Area, source: Draws, holds: number, refused?: number): Effect.Effect<void> =>
   Effect.flatMap(source.drawn(areaKey(area)), (drawn) =>
@@ -504,6 +515,102 @@ export const RECHECK_DRAWS = RECHECK_HOMES * RECHECK_ROUNDS
  */
 export const recheckLimit = (perAddressMillis: number): number => RECHECK_DRAWS * perAddressMillis
 
+/** The least time a first sample gets: the nightly limit of six homes, as it was before it scaled (Opzet's and Ximmio's 180 s). */
+export const FIRST_LEAST = 180_000
+
+/** The nightly run's addresses per municipality (`KLIKO_LIVE_SAMPLES` in `live.yml`): the size a first sample's least time is for. */
+export const NIGHTLY_SAMPLES = 6
+
+/** The time a first sample gets per address asked for: 30 s, so six homes keep exactly `FIRST_LEAST`. */
+export const FIRST_PER_ADDRESS = FIRST_LEAST / NIGHTLY_SAMPLES
+
+/**
+ * A first sample's own time limit for `samples` addresses: never less than `least`, the nightly six homes' limit
+ * (`FIRST_LEAST` unless a package's was longer: Circulus's 300 s, Afvalhulp's 900 s), and beyond six homes the time
+ * each home gets in the nightly run (`least` / `NIGHTLY_SAMPLES`: 30 s for 180 s), so a larger sample is never held
+ * tighter, home for home, than the nightly one. A fixed 180 s cut off every 100-home admission sample before it wrote
+ * its counts (Venray and Leidschendam-Voorburg, 23 December 2026).
+ */
+export const firstLimit = (samples: number, least: number = FIRST_LEAST): number =>
+  Math.max(least, Math.ceil((samples * least) / NIGHTLY_SAMPLES))
+
+/**
+ * Why a sample stopped before it was judged, in fixed words: `timeout` at its limit, an error's tag (with PDOK's
+ * status when it refused a draw, `failureTag`), `interrupted` or `defect`; never a message or a value, which can
+ * hold an address.
+ */
+export const stoppedWording = <E>(cause: Cause.Cause<E>): string =>
+  Option.match(Cause.findErrorOption(cause), {
+    onSome: (error) => Cause.isTimeoutError(error) ? "timeout" : failureTag(error),
+    onNone: () => Cause.hasInterrupts(cause) ? "interrupted" : "defect"
+  })
+
+/**
+ * The line a first sample writes when it stops before it is judged. At the top it is a sample that judged nothing:
+ * `tried: 0` and one failure, `stopped: <reason>` (BurgerPortaal's stopped line), so the nightly summary lists it as
+ * a failure and never counts its homes, and `incomplete` names the reason. The homes judged before it stopped are
+ * nested under `sofar`, which nothing that reads the counts reads: a sample cut off is never a pass and never
+ * admission evidence, only a record of how far it got. No `sofar` when it stopped before it had drawn its homes.
+ */
+export const incompleteLine = <T extends object>(reason: string, asked: number, sofar: Option.Option<T>): Record<string, unknown> => ({
+  tried: 0,
+  failed: [`stopped: ${reason}`],
+  incomplete: reason,
+  asked,
+  ...(Option.isSome(sofar) ? { sofar: sofar.value } : {})
+})
+
+/**
+ * Judges sampled homes (each with its index), `concurrency` at a time (one after another by default), and after each one hands `progress`
+ * the tally of the homes judged so far (`tallyOf` over their outcomes and those homes themselves, both in the homes'
+ * order); before the first, the tally of none. A count of homes must read those homes, never the whole draw. Returns the tally of all of them, the outcomes in the homes' order, as `Effect.forEach` collects
+ * them. A home still being judged when the sample stops is in no outcome given out; with `concurrency` above one, a
+ * count `tallyOf` reads from elsewhere (a list a home's judging fills as it goes) can hold part of a home in hand.
+ */
+export const judgeEach = <S, O, T, E, R>(
+  homes: ReadonlyArray<S>,
+  judgeOne: (home: S, index: number) => Effect.Effect<O, E, R>,
+  tallyOf: (outcomes: ReadonlyArray<O>, judged: ReadonlyArray<S>) => T,
+  progress: (sofar: T) => void,
+  concurrency = 1
+): Effect.Effect<T, E, R> =>
+  Effect.suspend(() => {
+    const slots: Array<Option.Option<readonly [home: S, outcome: O]>> = Arr.map(homes, () => Option.none())
+    const judged = () => {
+      const done = Arr.getSomes(slots)
+      return tallyOf(Arr.map(done, ([, outcome]) => outcome), Arr.map(done, ([home]) => home))
+    }
+    progress(judged())
+    return Effect.forEach(homes, (home, i) =>
+      Effect.flatMap(judgeOne(home, i), (outcome) =>
+        Effect.sync(() => {
+          slots[i] = Option.some([home, outcome])
+          progress(judged())
+        })), { concurrency, discard: true }).pipe(Effect.map(judged))
+  })
+
+/**
+ * A first sample of `asked` addresses under one deadline, `limit` (`firstLimit`). `run` gets a `progress` callback
+ * to hand the tally of the homes judged so far (`judgeEach`). If the sample stops for any reason (its limit, a
+ * failure, an interruption or a defect), `write` gets `incompleteLine` with the last tally handed over, and the
+ * failure goes on, so the test fails all the same. `onError` writes on an interruption too, which `tapCause` would skip.
+ */
+export const firstSample = <T extends object, E, R>(
+  asked: number,
+  limit: number,
+  run: (progress: (sofar: T) => void) => Effect.Effect<T, E, R>,
+  write: (line: Record<string, unknown>) => void
+): Effect.Effect<T, E | Cause.TimeoutError, R> =>
+  Effect.suspend(() => {
+    const latest: Array<T> = []
+    return run((sofar) => {
+      latest[0] = sofar
+    }).pipe(
+      Effect.timeout(Duration.millis(limit)),
+      Effect.onError((cause) => Effect.sync(() => write(incompleteLine(stoppedWording(cause), asked, Arr.head(latest)))))
+    )
+  })
+
 /** Counts a verdict reads: addresses asked for (`KLIKO_LIVE_SAMPLES`), homes with next year, homes with this year only. */
 export interface NextYearCounts {
   readonly asked: number
@@ -534,35 +641,37 @@ export const nextYearVerdict = (counts: NextYearCounts, stage: "first" | "rechec
   return within ? "pass" : counts.asked < RECHECK_HOMES ? "recheck" : "fail"
 }
 
-/** A live test's tally: counts, lists of tags or fixed wording, and counts by tag (`CoreTesting.countStopped`). */
-export interface Tally {
-  readonly nextYear: number
-  readonly thisYearOnly: number
-  readonly [key: string]: number | ReadonlyArray<string> | Readonly<Record<string, number>>
+/** Homes counted per type (`CoreTesting.countStopped`). */
+export type CountsByType = Readonly<Record<string, number>>
+
+/** The one tally field that may hold {@link CountsByType}. */
+export const COUNTS_BY_TYPE = "stoppedTypes"
+
+/** What a tally field may hold: a count or a list of tags and fixed wording, and counts by type in {@link COUNTS_BY_TYPE} alone. */
+type TallyField<K> = K extends typeof COUNTS_BY_TYPE ? CountsByType : number | ReadonlyArray<string>
+
+/** A live test's tally `T`: next year's counts, and every field as {@link TallyField} allows. */
+export type Tally<T> = { readonly [K in keyof T]: TallyField<K> } & { readonly nextYear: number; readonly thisYearOnly: number }
+
+/** Counts by type, added up type by type. */
+const addCounts = (a: unknown, b: unknown): Record<string, number> => {
+  const entries = (v: unknown): ReadonlyArray<readonly [string, unknown]> => typeof v === "object" && v !== null && !Array.isArray(v) ? Object.entries(v) : []
+  const sums: Record<string, number> = {}
+  for (const [key, n] of [...entries(a), ...entries(b)]) sums[key] = (sums[key] ?? 0) + (typeof n === "number" ? n : 0)
+  return sums
 }
 
-/** `Array.isArray` does not narrow a readonly list. */
-const isList = (value: Tally[string]): value is ReadonlyArray<string> => Array.isArray(value)
-
-/** Counts by tag, added up tag by tag. */
-const addCounts = (a: Readonly<Record<string, number>>, b: unknown): Record<string, number> => {
-  const more: Readonly<Record<string, unknown>> = typeof b === "object" && b !== null && !Array.isArray(b) ? Object.fromEntries(Object.entries(b)) : {}
-  const keys = Arr.dedupe([...Object.keys(a), ...Object.keys(more)])
-  return Object.fromEntries(keys.map((key) => {
-    const extra = more[key]
-    return [key, (a[key] ?? 0) + (typeof extra === "number" ? extra : 0)]
-  }))
-}
-
-/** Two tallies of one area as one: counts add up, lists (tags and fixed wording) are joined without repeats, counts by tag add up. */
-const combine = <T extends Tally>(a: T, b: T): T =>
+/** Two tallies of one area as one: counts add up, lists (tags and fixed wording) are joined without repeats, counts by type add up. */
+const combine = <T extends Tally<T>>(a: T, b: T): T => {
+  const other: Readonly<Record<string, unknown>> = b
   // Both tallies come from the same `sample`, so they have the same keys and kinds.
-  Object.fromEntries(Object.entries(a).map(([key, value]) => {
-    const more = b[key]
+  return Object.fromEntries(Object.entries(a).map(([key, value]: [string, unknown]) => {
+    const more = other[key]
+    if (key === COUNTS_BY_TYPE) return [key, addCounts(value, more)]
     if (typeof value === "number") return [key, value + (typeof more === "number" ? more : 0)]
-    if (isList(value)) return [key, Arr.dedupe([...value, ...(Array.isArray(more) ? more : [])])]
-    return [key, addCounts(value, more)]
+    return [key, Arr.dedupe([...(Array.isArray(value) ? value : []), ...(Array.isArray(more) ? more : [])])]
   })) as T
+}
 
 /** The failure message for a verdict that is not `pass`; it names the verdict, never an address. */
 export const verdictMessage = (verdict: Verdict): string =>
@@ -574,7 +683,7 @@ export const verdictMessage = (verdict: Verdict): string =>
  * The recheck's fresh sample: `draw(RECHECK_HOMES)` again, combined, until it
  * holds `RECHECK_HOMES` homes with a calendar or `RECHECK_ROUNDS` rounds ran.
  */
-export const recheckSample = <T extends Tally, E, R>(
+export const recheckSample = <T extends Tally<T>, E, R>(
   draw: (samples: number) => Effect.Effect<T, E, R>,
   /** The homes a tally judges: by default those with next year or this year only; a watch counts its own. */
   judged: (tally: T) => number = (tally) => tally.nextYear + tally.thisYearOnly

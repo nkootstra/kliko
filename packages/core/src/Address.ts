@@ -4,7 +4,8 @@
  */
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { InvalidParameters } from "./errors.ts"
+import * as SchemaIssue from "effect/SchemaIssue"
+import { AddressField, InvalidParameters } from "./errors.ts"
 import { HouseLetter, HouseNumber, HouseNumberAddition } from "./HouseNumber.ts"
 import { PostCode } from "./PostCode.ts"
 
@@ -47,15 +48,6 @@ export const format = (address: Address): string => {
   return `${street}${address.houseNumber}${letter}${addition}, ${address.postCode}${city}`
 }
 
-/** `0000ZZ 1A-2`, for messages about a query. */
-export const formatQuery = (query: {
-  readonly postCode: string
-  readonly houseNumber: string
-  readonly houseLetter?: string | undefined
-  readonly addition?: string | undefined
-}): string =>
-  `${query.postCode} ${query.houseNumber}${query.houseLetter ?? ""}${query.addition === undefined ? "" : `-${query.addition}`}`
-
 /** Raw, unvalidated address input, as a person or an LLM types it. */
 export interface AddressInput {
   readonly postCode: string
@@ -66,6 +58,15 @@ export interface AddressInput {
 
 const decodeQuery = Schema.decodeUnknownEffect(AddressQuery)
 
+const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1()
+const isField = Schema.is(AddressField)
+
+/** The address part a failed decode is about: the first issue's path, read structurally, never from its text. */
+const fieldOf = (issue: SchemaIssue.Issue): AddressField | undefined => {
+  const key = issuesOf(issue).issues[0]?.path?.[0]
+  return isField(key) ? key : undefined
+}
+
 const nonBlank = (value: string | undefined): value is string => value !== undefined && value.trim() !== ""
 
 /** Validates and normalizes raw input (`0000 zz`, `1`, `a`) into a query. */
@@ -75,5 +76,8 @@ export const toQuery = Effect.fn("Address.toQuery")(function*(input: AddressInpu
     houseNumber: String(input.houseNumber).trim(),
     ...(nonBlank(input.houseLetter) ? { houseLetter: input.houseLetter } : {}),
     ...(nonBlank(input.addition) ? { addition: input.addition } : {})
-  }).pipe(Effect.mapError((error) => new InvalidParameters({ message: error.message })))
+  }).pipe(Effect.mapError((error) => {
+    const field = fieldOf(error.issue)
+    return new InvalidParameters({ message: error.message, ...(field === undefined ? {} : { field }) })
+  }))
 })

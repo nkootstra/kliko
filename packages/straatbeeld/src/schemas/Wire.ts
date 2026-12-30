@@ -8,10 +8,12 @@
  * Observed December 2026 (Drimmelen):
  *
  * - A postcode with a calendar: status 200, `collections` grouped by year and
- *   English month name (`"2026"`, `"December"`), each a list of days with the
+ *   month name (`"2026"`, `"December"`), each a list of days with the
  *   date as `YYYY-MM-DD` (`date.formatted`) and the streams collected that day
  *   (`data[].name`: `gft`, `papier`, `pbd`, `rest`). Only days from today
- *   through the end of the active year are listed.
+ *   through the end of the active year are listed. The month names are English
+ *   or Dutch: the 2027 calendar arrived under Dutch ones (`"Januari"`), seen on
+ *   24 December 2026.
  * - A postcode without one: status 422 with the message in {@link NO_DATA}.
  *
  * The reader fails closed: a day whose date is not a real date, or does not
@@ -41,7 +43,7 @@ export const RawDay = Schema.Struct({
 })
 export interface RawDay extends Schema.Schema.Type<typeof RawDay> {}
 
-/** Days by year and English month name. */
+/** Days by year and month name, English or Dutch. */
 export const Grid = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Array(RawDay)))
 export type Grid = typeof Grid.Type
 
@@ -64,7 +66,7 @@ export class WireProblem extends Schema.TaggedError<WireProblem>()("WireProblem"
   issue: Schema.String
 }) {}
 
-/** The month keys, as Straatbeeld writes them. */
+/** The English month keys, as Straatbeeld writes them. */
 export const MONTHS: ReadonlyArray<string> = [
   "January",
   "February",
@@ -80,13 +82,29 @@ export const MONTHS: ReadonlyArray<string> = [
   "December"
 ]
 
+/** The Dutch month keys, as Straatbeeld writes them in Drimmelen's calendar for 2027. */
+export const MONTHS_DUTCH: ReadonlyArray<string> = [
+  "Januari",
+  "Februari",
+  "Maart",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Augustus",
+  "September",
+  "Oktober",
+  "November",
+  "December"
+]
+
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 const readDay = (year: string, month: string) => (day: RawDay): Effect.Effect<ReadonlyArray<Entry>, WireProblem> => {
   const match = DATE.exec(day.date.formatted)
   if (match === null) return Effect.fail(new WireProblem({ issue: "a date is not YYYY-MM-DD" }))
   const parts = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) }
-  if (String(parts.year) !== year || MONTHS[parts.month - 1] !== month) {
+  if (String(parts.year) !== year || (MONTHS[parts.month - 1] !== month && MONTHS_DUTCH[parts.month - 1] !== month)) {
     return Effect.fail(new WireProblem({ issue: "a date disagrees with where it is filed" }))
   }
   return Option.match(PlainDate.fromParts(parts), {

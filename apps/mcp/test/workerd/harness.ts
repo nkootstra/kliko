@@ -42,17 +42,21 @@ import * as KlikoGroep from "@kliko/klikogroep"
 import * as Ximmio from "@kliko/ximmio"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Context from "effect/Context"
+import * as Deferred from "effect/Deferred"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as ManagedRuntime from "effect/ManagedRuntime"
+import * as Option from "effect/Option"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import * as Semaphore from "effect/Semaphore"
 import { montferlandServing, servingUtrecht } from "./serving.ts"
 
 interface Result {
@@ -446,9 +450,158 @@ const askInFlight = (url: URL, waitUntil: (promise: Promise<unknown>) => void) =
   )
 }
 
+/** What a question answers: its outcome and timing, never its data. */
+const answerOf = (started: number) => <A extends object>(r: { readonly _tag: "Success"; readonly success: A } | { readonly _tag: "Failure"; readonly failure: unknown }) =>
+  new Response(JSON.stringify(
+    r._tag === "Success"
+      ? { ok: true, ...r.success }
+      : { ok: false, ms: Date.now() - started, error: typeof r.failure === "string" ? r.failure : typeof r.failure === "object" && r.failure !== null && "_tag" in r.failure ? String(r.failure._tag) : "unknown" }
+  ))
+
+/**
+ * Controls for the cross-request wake-up: one per isolate, reset by `/ctl/reset`. `lock`: every request runs its
+ * slow fetch holding a one-permit semaphore, as BurgerPortaal's token keeper holds its `SynchronizedRef` over a
+ * sign-in; `deferred`: the leader (`lead=1`) fills a `Deferred` after its slow fetch, and others await it. Each then
+ * fetches on its own (`after`).
+ */
+let controlLock = Semaphore.makeUnsafe(1)
+let controlDeferred = Deferred.makeUnsafe<string>()
+
+const askControl = (url: URL) => {
+  const started = Date.now()
+  const ms = Number(url.searchParams.get("ms") ?? "600")
+  const kind = url.searchParams.get("kind")
+  const shared = kind === "lock"
+    ? controlLock.withPermits(1)(slowText(ms))
+    : url.searchParams.get("lead") === "1"
+    ? Effect.tap(slowText(ms), (value) => Deferred.succeed(controlDeferred, value))
+    : Deferred.await(controlDeferred)
+  // The leader answers as soon as it has let go, so its request ends while the others go on.
+  const question = Effect.gen(function*() {
+    const value = yield* shared
+    const after = url.searchParams.get("lead") === "1" ? "" : yield* slowText(10)
+    return { value, after, ms: Date.now() - started }
+  })
+  return Effect.runPromise(question.pipe(Effect.timeout(Duration.seconds(3)), Effect.result)).then(answerOf(started))
+}
+
+/**
+ * BurgerPortaal's sign-in hosts as each scenario sets them (`/bp/reset`): every sign-up or refresh first waits on a
+ * real slow fetch (`ms`, I/O in the requesting fiber's context, as a call to Google is), then answers `status`, or
+ * stalls past the SDK's 2 s request timeout (`stall`); a 200 issues a token good for `expires` seconds.
+ */
+interface SignIn {
+  readonly ms: number
+  readonly status: number
+  readonly stall: boolean
+  readonly expires: number
+}
+let signIn: SignIn = { ms: 800, status: 200, stall: false, expires: 3600 }
+let signUps = 0
+let refreshes = 0
+const SIGN_UP = "identitytoolkit.googleapis.com"
+const TOKEN = "securetoken.googleapis.com"
+
+const signInClient = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.map(HttpClient.HttpClient, (client) =>
+    HttpClient.make((request, url) => {
+      if (url.host !== SIGN_UP && url.host !== TOKEN) return client.execute(request)
+      const signUp = url.host === SIGN_UP
+      return Effect.gen(function*() {
+        const n = signUp ? ++signUps : ++refreshes
+        yield* Effect.flatMap(client.get(`${FAULT}/slow?ms=${signIn.stall ? 30_000 : signIn.ms}`), (r) => r.text)
+        const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+          HttpClientResponse.fromWeb(request, new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } }))
+        if (signIn.status !== 200) return json(signIn.status, { error: { code: signIn.status } }, signIn.status === 429 ? { "retry-after": "60" } : {})
+        const expires = String(signIn.expires)
+        return signUp
+          ? json(200, { idToken: `fake-id-s${n}`, refreshToken: `fake-refresh-s${n}`, expiresIn: expires })
+          : json(200, { id_token: `fake-id-r${n}`, refresh_token: `fake-refresh-r${n}`, expires_in: expires })
+      })
+    }))
+).pipe(Layer.provide(fetchLayer))
+
+/** One BurgerPortaal per isolate, as the Worker's layer holds one; `/bp/reset` makes a new one (a cold token keeper). */
+const makeBp = () =>
+  ManagedRuntime.make(
+    Burgerportaal.Burgerportaal.layerWith({
+      apiKey: Option.some(Redacted.make(Burgerportaal.Testing.FAKE_API_KEY)),
+      requestTimeout: Duration.seconds(2)
+    }).pipe(Layer.provide(signInClient))
+  )
+let bp = makeBp()
+
+/** The Worker's cache shares each home's lookup through one InFlight per isolate, its load under the leader's `waitUntil`. */
+let bpShared = Effect.runSync(InFlight.make<number, string>({
+  detach: (load) => Effect.flatMap(Effect.service(CurrentWaitUntil), (waitUntil) => Effect.sync(() => waitUntil(Effect.runPromise(load))))
+}))
+
+const resetBp = (url: URL) => {
+  const old = bp
+  signIn = {
+    ms: Number(url.searchParams.get("ms") ?? "800"),
+    status: Number(url.searchParams.get("status") ?? "200"),
+    stall: url.searchParams.get("stall") === "1",
+    expires: Number(url.searchParams.get("expires") ?? "3600")
+  }
+  signUps = 0
+  refreshes = 0
+  bp = makeBp()
+  bpShared = Effect.runSync(InFlight.make<number, string>({
+    detach: (load) => Effect.flatMap(Effect.service(CurrentWaitUntil), (waitUntil) => Effect.sync(() => waitUntil(Effect.runPromise(load))))
+  }))
+  return old.dispose().then(() => new Response("{}"))
+}
+
+/** The fake's homes under 0000ZZ, one per request: `1`, `2A`, `2B`, `5`, `6-12`. */
+const homeOf = (home: string) => {
+  const [number = "1", addition] = home.split("-")
+  const letter = /[A-Z]$/.exec(number)?.[0]
+  return {
+    postCode: "0000ZZ",
+    houseNumber: letter === undefined ? number : number.slice(0, -1),
+    ...(letter === undefined ? {} : { houseLetter: letter }),
+    ...(addition === undefined ? {} : { addition })
+  }
+}
+
+/**
+ * One request's lookup of a home at BurgerPortaal (each request its own home, so no lookup is shared), directly
+ * or (`via=inflight`) as the Worker's cache runs it, then a fetch of its own. Answers the outcome and timing.
+ */
+const askBp = (url: URL, waitUntil: (promise: Promise<unknown>) => void) => {
+  const started = Date.now()
+  const home = url.searchParams.get("home") ?? "1"
+  const question = Effect.gen(function*() {
+    const all = yield* Burgerportaal.collectorsOf(servingUtrecht)
+    const collector = all[servingUtrecht.findIndex((e) => e.organisationId === Burgerportaal.Testing.FAKE_ORGANISATION)]
+    if (collector === undefined) return yield* Effect.fail("no collector")
+    const query = yield* Effect.orDie(Address.toQuery(homeOf(home)))
+    const lookup = Effect.map(Effect.mapError(collector.findAddresses(query), (e) => e._tag), (found) => found.length)
+    const found = url.searchParams.get("via") === "inflight"
+      ? yield* bpShared.run(`bp:${home}`, lookup, { expired: () => "expired" })
+      : yield* lookup
+    const after = yield* slowText(10)
+    return { found, after, ms: Date.now() - started }
+  })
+  return bp.runPromise(
+    question.pipe(Effect.provideService(CurrentWaitUntil, waitUntil), Effect.timeout(Duration.seconds(45)), Effect.result)
+  ).then(answerOf(started))
+}
+
 export default {
   fetch(request: Request, _env: unknown, context: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(request.url)
+    if (url.pathname === "/ctl/reset") {
+      controlLock = Semaphore.makeUnsafe(1)
+      controlDeferred = Deferred.makeUnsafe<string>()
+      return Promise.resolve(new Response("{}"))
+    }
+    if (url.pathname === "/ctl/ask") return askControl(url)
+    if (url.pathname === "/bp/reset") return resetBp(url)
+    if (url.pathname === "/bp/ask") return askBp(url, (promise) => context.waitUntil(promise))
+    if (url.pathname === "/bp/stats") return Promise.resolve(new Response(JSON.stringify({ signUps, refreshes })))
     if (url.pathname === "/kept/ask") return askKept(url)
     if (url.pathname === "/kept/stats") return Promise.resolve(new Response(JSON.stringify({ looked })))
     if (url.pathname === "/maw/ask") return askMaw(url)

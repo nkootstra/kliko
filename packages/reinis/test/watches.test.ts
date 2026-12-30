@@ -42,9 +42,16 @@ describe("Nissewaard's watch: the verdict", () => {
     assert.strictEqual(verdict(["published", "published", "noRounds", "noData"]), "due")
   })
 
+  it("a home that answered only on its second try is judged by that answer, and still listed as flaky", () => {
+    const t = Watches.tally(["published", "waiting"], ["flaky:timeout: Reinis calendar: timeout"])
+    assert.deepStrictEqual([t.tried, t.nextYear, t.thisYearOnly, t.flaky.length], [2, 1, 1, 1])
+    const c = Watches.homeCounts(t)
+    assert.deepStrictEqual([c.asked, c.published, c.notYet, c.unjudged], [2, 1, 1, 0], "the flaky home is counted once, by its answer")
+  })
+
   it("a failed lookup is never due nor not yet; homes with nothing to judge judge nothing", () => {
     assert.strictEqual(verdict(["published", "published", "published", "failed:CollectorUnavailable"]), "unjudged")
-    assert.strictEqual(verdict(["noRounds", "noData", "notFound", "flaky:CollectorUnavailable"]), "unjudged")
+    assert.strictEqual(verdict(["noRounds", "noData", "notFound"]), "unjudged")
     assert.strictEqual(verdict([]), "unjudged")
   })
 

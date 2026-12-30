@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
 import { exactMatch, type Interface as Register, type RegisteredAddress } from "./AddressRegister.ts"
 import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, NotListed } from "./errors.ts"
-import type { Exclusion, Municipality, PendingStart, Unlisted } from "./Municipality.ts"
+import type { Exclusion, Municipality, PendingStart, TreeDayOnly, Uncarried, Unlisted } from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
 import type { PlainDate } from "./PlainDate.ts"
 
@@ -32,6 +32,12 @@ export interface ScheduleQuery {
   readonly addressId: AddressId
   readonly from: PlainDate
   readonly to: PlainDate
+  /**
+   * The served municipality the `Calendar` found the address under, for a collector whose calendar it reads
+   * differently in one of the municipalities it serves (Ximmio's `leftOut`). Never part of a cache key: an address
+   * id is found under one municipality only. Absent when the collector is asked outside the `Calendar`.
+   */
+  readonly municipality?: Municipality
 }
 
 /**
@@ -116,6 +122,18 @@ export interface Coverage {
    * Anywhere else a collector's `NotListed` is answered as `AddressNotFound`.
    */
   readonly unlisted?: ReadonlyArray<Unlisted> | undefined
+  /**
+   * Served municipalities whose calendar does not carry some collections at all (the owner's decision): their
+   * note goes with every answer for a home there without a day of those types. Read when the question is
+   * answered, never stored.
+   */
+  readonly uncarried?: ReadonlyArray<Uncarried> | undefined
+  /**
+   * Served municipalities whose calendar may list only a Christmas-tree day ahead for a home (the owner's decision,
+   * {@link TreeDayOnly}): decided when the question is answered, from the home's known calendar from today to a year
+   * ahead, never from the asked range and never stored.
+   */
+  readonly treeDayOnly?: ReadonlyArray<TreeDayOnly> | undefined
 }
 
 /** The days a collector answers for a municipality: its `starts` and `handovers` entries for it. */
@@ -198,10 +216,11 @@ export const pendingOf = (start: Start): PendingStart =>
 /**
  * Registry fields left out of {@link cacheVersion}: the `Calendar` reads them above the cache (routing, windows,
  * credit) or they name the collector in errors and notes, which are never stored. Every other field, one added
- * later included, is part of it. One exception is bounded: some SDKs refuse an address outside `served` (Opzet,
- * ROVA, Circulus, BurgerPortaal, whose `starts` count as served too), and that "not found" is stored, but only
- * for an hour and never served stale, so leaving `served` out delays a newly served municipality by at most an
- * hour instead of turning every admission into a cold cache for the whole collector.
+ * later included, is part of it. One exception is bounded: some SDKs answer "not found" for an address outside
+ * `served` (Opzet, ROVA, Circulus, Reinis), and that "not found" is stored, but only for an hour and never served
+ * stale, so leaving `served` out delays a newly served municipality by at most an hour instead of turning every
+ * admission into a cold cache for the whole collector. BurgerPortaal answers such an address `outOfArea`, which
+ * is never stored.
  */
 export const NOT_IN_ANSWERS: ReadonlyArray<string> = [
   "served",
@@ -213,7 +232,9 @@ export const NOT_IN_ANSWERS: ReadonlyArray<string> = [
   "verifiedAt",
   "website",
   "name",
-  "attribution"
+  "attribution",
+  "uncarried",
+  "treeDayOnly"
 ]
 
 const byKey = Order.mapInput(Order.String, ([key]: readonly [string, unknown]) => key)

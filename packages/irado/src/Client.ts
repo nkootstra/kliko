@@ -1,7 +1,7 @@
 /**
  * The `Irado` service: the endpoint's operations, with every upstream failure
  * typed; and `collectors`, one `WasteCollector` per registry entry (Irado in
- * Schiedam and Vlaardingen) for `@kliko/core`'s
+ * Schiedam, Vlaardingen and Capelle aan den IJssel) for `@kliko/core`'s
  * `Calendar`.
  */
 import { type Address, Collector, type CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"

@@ -29,13 +29,16 @@ export type Override =
 
 /**
  * The fake Omrin site, with `override` replacing its answer to the requests it
- * picks (the n-th request is `n`, from 1), and every request recorded.
+ * picks (the n-th request is `n`, from 1), every request recorded, and each
+ * answer held by `pause` first.
  */
 export const site = (
   override: (request: HttpClientRequest.HttpClientRequest, url: URL, n: number) => Option.Option<Override> = () => Option.none(),
   homes: Testing.FakeOmrin = Testing.defaultHomes,
   policy: Retry.Policy = Retry.noRetries,
-  options: Partial<Options> = {}
+  options: Partial<Options> = {},
+  /** Runs before each answer (the n-th request is `n`), to hold requests in flight: a `TestClock` sleep, say. */
+  pause: (url: URL, n: number) => Effect.Effect<void> = () => Effect.void
 ) =>
   Effect.gen(function*() {
     const seen = yield* Ref.make<ReadonlyArray<Seen>>([])
@@ -50,6 +53,7 @@ export const site = (
           userAgent: request.headers["user-agent"] ?? "",
           cookie: request.headers["cookie"] ?? ""
         }])
+        yield* pause(url, all.length)
         const replaced = override(request, url, all.length)
         if (Option.isNone(replaced)) return yield* Testing.respond(homes)(request, url)
         const reply = replaced.value

@@ -10,7 +10,8 @@ export {
   Straatbeeld,
   toCollector,
   toSchedules,
-  toUnavailable
+  toUnavailable,
+  UNIT_UNCLEAR
 } from "./Client.ts"
 export * as Coverage from "./Coverage.ts"
 export * as StraatbeeldConfig from "./Config.ts"
@@ -21,6 +22,7 @@ export {
   MAX_RETRY_AFTER,
   NotPublished,
   TransportError,
+  UnitUnclear,
   type UpstreamError,
   UpstreamDecodeError,
   UpstreamHttpError

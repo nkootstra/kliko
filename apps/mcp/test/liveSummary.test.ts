@@ -4,8 +4,11 @@
  * only. Fixtures use the fake CBS code 9999 and "Testdorp".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { changeKey, failuresChanged, maintenanceSnapshot, maintenanceTasks, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
+import * as Schema from "effect/Schema"
+import { changeKey, failuresChanged, maintenanceSnapshot, maintenanceTasks, rerunPattern, scrub, summarise } from "../../../scripts/live-summary.ts"
 import { LiveSample, PublicationWatch } from "../../../packages/pdok/testing/index.ts"
+import { neighbourVerdict } from "../../../packages/burgerportaal/test/neighbours.ts"
+import { CollectorUnavailable, Upstream } from "@kliko/core"
 
 const results = (status: "passed" | "failed") => ({
   testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status }] }]
@@ -109,6 +112,33 @@ describe("live summary: when the issue gets a new comment", () => {
     assert.isFalse(failuresChanged(old, night(watch("notYet", 3))), "the new section alone is no change")
     assert.isTrue(failuresChanged(old, summarise({ testResults: [{ name: "/x/packages/rova/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "failed" }] }] }, []).markdown))
   })
+  // Any counts a watch can report: homes asked, judged either way, not judged, and probes that failed.
+  const count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 50 }))
+  const counts = Schema.Struct({
+    asked: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
+    published: count,
+    notYet: count,
+    unjudged: count,
+    failed: Schema.Array(Schema.Literals(["ProbeFailed", "Timeout"]))
+  })
+  const VERDICTS = ["due", "notYet", "unjudged", "switched"] as const
+  const verdict = Schema.Literals(VERDICTS)
+  const watchWith = (v: string, c: typeof counts.Type) => ({ watch: "Testdorp 2027", code: "9999", verdict: v, ...c })
+
+  it.prop("a watch whose counts change and verdict stays is no change", { v: verdict, before: counts, after: counts }, ({ after, before, v }) => {
+    assert.isFalse(failuresChanged(night(watchWith(v, before)), night(watchWith(v, after))))
+  })
+
+  it.prop(
+    "a watch whose verdict changes is a change, whatever its counts",
+    { from: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })), step: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3 })), c: counts },
+    ({ c, from, step }) => {
+      // Two different verdicts by construction: the next one round, one to three steps on.
+      const v1 = VERDICTS[from] ?? "due"
+      const v2 = VERDICTS[(from + step) % VERDICTS.length] ?? "due"
+      assert.isTrue(failuresChanged(night(watchWith(v1, c)), night(watchWith(v2, c))), `${v1} to ${v2}`)
+    }
+  )
 })
 
 describe("live summary: per platform, and due apart from failing", () => {
@@ -259,7 +289,7 @@ describe("live summary: PDOK refusing a draw", () => {
   })
 
   it("exports every refused test as Refused, never Failing with a replay", () => {
-    const snapshot = maintenanceSnapshot("", markdown, "101", 77, 6)
+    const snapshot = maintenanceSnapshot(markdown, "101", [], 77, 6)
     const verdicts = Object.fromEntries(snapshot.tasks.map((t) => [t.check, t.verdict]))
     assert.deepStrictEqual(verdicts, {
       "live: Testdorp (HTTP 429)": "Refused",
@@ -270,7 +300,7 @@ describe("live summary: PDOK refusing a draw", () => {
       "live: Testdorp": "Failing",
       "live: Teststad # watch": "Due"
     })
-    const tasks = maintenanceTasks("", markdown, "101")
+    const tasks = maintenanceTasks(markdown, "101")
     assert.include(tasks, "| 101 | Refused | deafvalapp: live: Testdorp is not ours (HTTP 429) |")
     assert.include(tasks, "For Refused, do not replay")
   })
@@ -451,6 +481,49 @@ describe("live summary: homes ROVA's GRIP refused", () => {
   })
 })
 
+describe("live summary: a neighbour check that was not refused", () => {
+  const base = { entry: "burgerportaal", code: "9999", stratum: "neighbour", collector: "testcollector", refused: 3, tried: 4 }
+  const markdownOf = (line: Record<string, unknown>) => summarise(results("failed"), [line]).markdown
+  const row = (line: Record<string, unknown>) =>
+    (markdownOf(line).split("## Counts per municipality")[1] ?? "").split("\n").find((l) => l.startsWith("| burgerportaal: neighbour")) ?? ""
+
+  it("names each lookup that was not refused and the slowest lookup, so a timeout and a found address read apart", () => {
+    assert.include(row({ ...base, verdicts: ["CollectorUnavailable (address: timeout)"], ms: [2244, 405, 604, 10704] }), "| CollectorUnavailable (address: timeout), slowest lookup 10704 ms |")
+    assert.include(row({ ...base, verdicts: ["found"], ms: [700, 300, 450, 520] }), "| found, slowest lookup 700 ms |")
+    assert.include(row({ ...base, refused: 2, verdicts: ["CollectorUnavailable (calendar: HTTP 503)", "CollectorUnavailable"], ms: [1, 2, 3, 4] }), "| CollectorUnavailable (calendar: HTTP 503), CollectorUnavailable, slowest lookup 4 ms |")
+  })
+
+  it("prints the verdicts BurgerPortaal's neighbour check builds from an outage as they are", () => {
+    const verdicts = [
+      new Upstream.TransportError({ operation: "signIn", reason: "timeout", detail: "no token" }),
+      new Upstream.TransportError({ operation: "address", reason: "network", detail: "reset" }),
+      new Upstream.UpstreamHttpError({ operation: "calendar", status: 503, retryAfterSeconds: null }),
+      new Upstream.UpstreamDecodeError({ operation: "address", issue: "Teststraat 12 0000ZZ" })
+    ].map((error) => neighbourVerdict(Upstream.toUnavailable("Testcollector", error)))
+    // Without the API key the portal is not asked (BurgerPortaal's `Client.ts`, `NotConfigured`).
+    const switchedOff = neighbourVerdict(new CollectorUnavailable({ collector: "Testcollector", transient: false, reason: "switchedOff", detail: "switched off: no API key" }))
+    assert.include(
+      row({ ...base, refused: 0, verdicts: [...verdicts, switchedOff], ms: [1, 2, 3, 4, 5] }),
+      "| CollectorUnavailable (signIn: timeout), CollectorUnavailable (address: network), CollectorUnavailable (calendar: HTTP 503), CollectorUnavailable (address: unreadable response), CollectorUnavailable (switched off: no API key), slowest lookup 5 ms |"
+    )
+  })
+
+  it("prints fixed words only: a verdict of any other shape is \"other\", whatever it holds", () => {
+    for (const verdict of ["CollectorUnavailable (Teststraat 12)", "CollectorUnavailable (calendar: 0000ZZ)", "Teststraat", "found 0000ZZ"]) {
+      const printed = row({ ...base, verdicts: [verdict], ms: [1] })
+      assert.include(printed, "| other, slowest lookup 1 ms |", verdict)
+      assert.notMatch(printed, /Teststraat|0000ZZ|12/)
+    }
+  })
+
+  it("prints nothing when every lookup was refused, and a new verdict or timing is no change for the issue", () => {
+    const clean = row({ ...base, refused: 4, verdicts: [], ms: [2244, 405, 604, 9000] })
+    assert.match(clean, /\| {2}\|$/, "an empty Failures column")
+    assert.notInclude(clean, "slowest")
+    assert.isFalse(failuresChanged(markdownOf({ ...base, verdicts: [], ms: [1, 2, 3, 4] }), markdownOf({ ...base, verdicts: ["found"], ms: [9000, 2, 3, 4] })))
+  })
+})
+
 describe("live summary: an upstream's HTTP status survives the scrub", () => {
   const failures = (failed: ReadonlyArray<string>) => {
     const { markdown } = summarise(results("failed"), [{ entry: "test", code: "9999", tried: 4, nextYear: 1, failed }])
@@ -500,6 +573,43 @@ describe("live summary: an upstream's HTTP status survives the scrub", () => {
   })
 })
 
+describe("live summary: the scrub, for any text", () => {
+  it.prop(
+    "keeps an HTTP status in the SDKs' wording, whatever the status",
+    { status: Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 599 })), prefix: Schema.Literals(["failed:schedules", "refused by PDOK", "calendar"]) },
+    ({ prefix, status }) => {
+      assert.isTrue(scrub(`${prefix}: HTTP ${status}`).endsWith(`HTTP ${status}`))
+    }
+  )
+
+  // Any text, with postcode-like runs and "HTTP <number>" runs (statuses, numbers that are none, a digit more) spliced in.
+  // Postcode-like runs are 0000 to 0999, which no Dutch postcode uses, so a printed counterexample is never a real one.
+  const piece = Schema.Union([
+    Schema.String,
+    Schema.Struct({
+      digits: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 999 })),
+      space: Schema.Boolean,
+      letters: Schema.Literals(["ZZ", "AB", "XY"])
+    }),
+    Schema.Struct({
+      http: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 999 })),
+      more: Schema.UndefinedOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 })))
+    })
+  ])
+  const textOf = (p: typeof piece.Type): string =>
+    typeof p === "string"
+      ? p
+      : "digits" in p
+      ? `${String(p.digits).padStart(4, "0")}${p.space ? " " : ""}${p.letters}`
+      : `HTTP ${p.http}${p.more ?? ""}`
+
+  it.prop("leaves no digit outside an HTTP status, and no postcode", { pieces: Schema.Array(piece) }, ({ pieces }) => {
+    const out = scrub(pieces.map(textOf).join(""))
+    assert.notMatch(out.replace(/HTTP [1-5]\d\d(?!\d)/g, ""), /\d/, out)
+    assert.notMatch(out, /\d{4}\s?[A-Z]{2}/, out)
+  })
+})
+
 describe("live summary: a -t pattern per failing test", () => {
   // As vitest names an Opzet test inside its host block (fake deployment and CBS code).
   const nested = {
@@ -544,39 +654,41 @@ describe("live-check maintenance tasks", () => {
   const failing = summarise(results("failed"), [], 42).markdown
   const repeated = failing.replace("- opzet: live: Testdorp", "- opzet: live: Testdorp\n- opzet: live: Testdorp")
   const due = failing.replace("## Failed", "## Failed\n### Due")
-  const previous = failing + maintenanceTasks("", failing, "101")
+  const previous = failing + maintenanceTasks(failing, "101")
+  const priors = [{ run: "101", text: JSON.stringify(maintenanceSnapshot(failing, "101")) }]
 
   it("keeps the first run for a continuing failure without notifying on repeats", () => {
-    const tasks = maintenanceTasks(previous, repeated, "102")
+    const tasks = maintenanceTasks(repeated, "102", priors, results("failed"))
     assert.include(tasks, "Latest run: 102")
-    assert.strictEqual(tasks.split("| 101 | Failing | opzet: live: Testdorp |").length, 2)
+    assert.strictEqual(tasks.split("| 101 | Failing | opzet: live: Testdorp | yes, in 102 |").length, 2)
     assert.isFalse(failuresChanged(previous, repeated + tasks))
   })
 
   it("starts a fresh task on a change of verdict and drops resolved tasks", () => {
-    const tasks = maintenanceTasks(previous, due, "102")
-    assert.include(tasks, "| 102 | Due | opzet: live: Testdorp |")
+    const tasks = maintenanceTasks(due, "102", priors, results("failed"))
+    assert.include(tasks, "| 102 | Due | opzet: live: Testdorp | yes, in 102 |")
     assert.notInclude(tasks, "101")
     assert.isTrue(failuresChanged(previous, due + tasks))
-    assert.strictEqual(maintenanceTasks(previous, summarise(results("passed"), []).markdown, "102"), "")
+    assert.strictEqual(maintenanceTasks(summarise(results("passed"), []).markdown, "102", priors, results("passed")), "")
   })
 
   it("keeps the original report when the appendix would overflow the issue body", () => {
-    assert.isEmpty(maintenanceTasks(previous, failing.padEnd(65_400), "102"))
+    assert.isEmpty(maintenanceTasks(failing.padEnd(65_400), "102", priors))
   })
 
   it("never republishes free text from the previous issue body or assertion details", () => {
-    const edited = previous.replace("| 101 |", "| private |")
-    const tasks = maintenanceTasks(edited, failing + "\n## Notes\n- private", "102")
-    assert.include(tasks, "| 102 | Failing | opzet: live: Testdorp |")
+    const tasks = maintenanceTasks(failing + "\n## Notes\n- private", "102", priors, results("failed"))
+    assert.include(tasks, "| 101 | Failing | opzet: live: Testdorp | yes, in 102 |")
     assert.notInclude(tasks, "private")
   })
 })
 
 describe("live summary: collections that stop while others go on", () => {
   const reports = [
-    { entry: "gemeente-assen", code: "9999", tried: 6, nextYear: 6, stopped: { PACKAGES: 5 } },
-    { entry: "rova", code: "9998", tried: 6, nextYear: 6, stopped: {} }
+    { entry: "gemeente-assen", code: "9999", tried: 6, nextYear: 6, stoppedTypes: { PACKAGES: 5 } },
+    { entry: "rova", code: "9998", tried: 6, nextYear: 6, stoppedTypes: {} },
+    { entry: "rova", code: "9997", tried: 6, nextYear: 6, stoppedTypes: { PAPER: 0 } },
+    { entry: "rmn", stratum: "units", recheck: true, code: "9996", tried: 30, nextYear: 30, stoppedTypes: { PAPER: 2, GREEN: 0 } }
   ]
 
   it("lists the counts per type and municipality, and never fails a passing run", () => {
@@ -586,9 +698,52 @@ describe("live summary: collections that stop while others go on", () => {
     const part = markdown.split("## Collections that stop while the home's others go on")[1]?.split("\n## ")[0] ?? ""
     assert.include(part, "- gemeente-assen, CBS 9999: PACKAGES 5 of 6 homes")
     assert.notInclude(part, "9998")
+    assert.notInclude(part, "9997", "a type counted at zero homes is no stop")
+    assert.include(part, "- rmn: units (recheck), CBS 9996: PAPER 2 of 30 homes", "the stratum and the recheck, as in the counts table")
+    assert.include(part, "31 January in December, otherwise two weeks out")
+  })
+
+  it("reads counts by type from stoppedTypes, never the string a stopped test writes", () => {
+    const stoppedTest = { entry: "omrin", code: "9995", tried: 6, nextYear: 6, stopped: "timeout after 300 s" }
+    assert.notInclude(summarise(results("passed"), [stoppedTest]).markdown, "Collections that stop")
   })
 
   it("is left out when nothing stopped", () => {
-    assert.notInclude(summarise(results("passed"), [reports[1] ?? {}]).markdown, "Collections that stop")
+    assert.notInclude(summarise(results("passed"), [reports[1] ?? {}, reports[2] ?? {}]).markdown, "Collections that stop")
+  })
+})
+
+describe("live summary: Amsterdam's weekly survey", () => {
+  const weekly = (markdown: string) => markdown.split("## Amsterdam, weekly checks")[1]?.split("\n## ")[0] ?? ""
+
+  it("says how far a survey cut off got, and that nothing was judged", () => {
+    const { markdown } = summarise(results("failed"), [
+      { code: "9999", stratum: "weekly survey", incomplete: true, pagesRead: 41, pages: 59, rows: 410000, requests: 41 }
+    ])
+    assert.include(weekly(markdown), "- Whole-table survey: cut off after 41 of 59 pages (410000 rows read); no rule value was judged.")
+  })
+
+  it("counts the rule values of a survey that finished", () => {
+    const { markdown } = summarise(results("passed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59 }])
+    assert.include(weekly(markdown), "- Whole-table survey: 84 rule values read.")
+  })
+
+  it("shows the Christmas-tree notice's values and its end, only when there are any", () => {
+    const line = (treeNoticeValues: number) =>
+      weekly(summarise(results("failed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59, treeNoticeValues, treeNoticeUntil: "2027-01-17" }]).markdown)
+    assert.include(line(2), "  - Christmas-tree notice (due until 2027-01-17): 2 values")
+    assert.notInclude(line(0), "Christmas-tree notice")
+    const withUntil = (treeNoticeUntil: string) =>
+      weekly(summarise(results("failed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59, treeNoticeValues: 2, treeNoticeUntil }]).markdown)
+    // The date is the counts line's own, never one written into the summary.
+    assert.include(withUntil("2027-02-01"), "  - Christmas-tree notice (due until 2027-02-01): 2 values")
+    // Anything but a date is never printed.
+    const notADate = withUntil("Teststraat 1")
+    assert.include(notADate, "  - Christmas-tree notice (due until its end): 2 values")
+    assert.notInclude(notADate, "Teststraat")
+    // A counts line from before the notice: no line, no error.
+    const before = weekly(summarise(results("passed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59 }]).markdown)
+    assert.include(before, "- Whole-table survey: 84 rule values read.")
+    assert.notInclude(before, "Christmas-tree notice")
   })
 })

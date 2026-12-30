@@ -37,7 +37,9 @@ export const merge = (runs: ReadonlyArray<PackageRun>): Results => {
     numFailedTests: sum((results) => results.numFailedTests),
     numFailedTestSuites: sum((results) => results.numFailedTestSuites),
     vitestExit: Math.max(0, ...runs.map((run) => run.exit ?? 0)),
-    unfinished: runs.filter((run) => run.results === undefined).map((run) => run.package)
+    unfinished: runs.filter((run) => run.results === undefined).map((run) => run.package),
+    // Every package asked for, finished or not: a task of a package not among them no longer exists.
+    packages: runs.map((run) => run.package)
   }
 }
 

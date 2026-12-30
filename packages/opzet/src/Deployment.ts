@@ -287,7 +287,18 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     served: [m("1706", "Cranendonck")],
     // "Papier door <club> om 18.00 uur": paper collected at the door in the resident's area from that
     // hour (each stream's own text, checked 2026-12-12); one icon per start time.
-    titles: [{ startsWith: "Papier door ", rule: "PAPER" }]
+    // Except Gastel's paper container, run by a school's parents' council: "Papier door Ouderraad O.B.S. 't Lange
+    // (Container) van vr 08.00 uur tot zaterdag 13.30 uur" is a container residents bring paper to. The municipality's
+    // implementation decree (https://lokaleregelgeving.overheid.nl/CVDR756819/1, read 2026-12-25) names "Een
+    // (tijdelijke) brengcontainer voor papier en karton (geldt alleen voor Gastel)". The whole title wins over any
+    // icon; the prefixes, one per apostrophe, still hold when the hours change and leave every door round alone. Rules
+    // by prefix are tried in order, so they come before "Papier door ".
+    titles: [
+      { equals: "Papier door Ouderraad O.B.S. 't Lange (Container) van vr 08.00 uur tot zaterdag 13.30 uur", rule: "MOBILE_DROP_OFF", overIcons: true },
+      { startsWith: "Papier door Ouderraad O.B.S. 't Lange (Container)", rule: "MOBILE_DROP_OFF" },
+      { startsWith: "Papier door Ouderraad O.B.S. \u2019t Lange (Container)", rule: "MOBILE_DROP_OFF" },
+      { startsWith: "Papier door ", rule: "PAPER" }
+    ]
   }),
   own({
     id: "lingewaard",

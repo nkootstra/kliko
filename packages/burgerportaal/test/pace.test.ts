@@ -17,7 +17,8 @@ describe("the live test's pace", () => {
     const sleeps = source.match(/Effect\.(sleep|delay)\(([^)]*)\)/g) ?? []
     assert.isAbove(sleeps.length, 0)
     assert.deepStrictEqual(sleeps.filter((s) => !/\(PACE\)$/.test(s)), [])
-    const retries = source.match(/retryFailedOnce\([^\n]*\)\)?/g) ?? []
+    // The homes' second ask is in the shared loop (`refusal.ts` `askEach`), which waits the pace it is given.
+    const retries = source.match(/(retryFailedOnce|askEach)\([^\n]*\)\)?/g) ?? []
     assert.isAbove(retries.length, 0)
     assert.deepStrictEqual(retries.filter((r) => !r.includes(", PACE)")), [])
   })

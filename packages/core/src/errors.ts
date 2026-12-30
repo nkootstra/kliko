@@ -87,9 +87,15 @@ export class AmbiguousAddress extends Schema.TaggedError<AmbiguousAddress>()("Am
   }
 }
 
+/** A part of an address a person types (`Address.AddressInput`). */
+export const AddressField = Schema.Literals(["postCode", "houseNumber", "houseLetter", "addition"])
+export type AddressField = typeof AddressField.Type
+
 /** Input failed validation before any provider was asked. */
 export class InvalidParameters extends Schema.TaggedError<InvalidParameters>()("InvalidParameters", {
-  message: Schema.String
+  message: Schema.String,
+  /** The part of an address that is wrong, when an address was checked (`Address.toQuery`), so callers can name it in their own terms. */
+  field: Schema.optionalKey(AddressField)
 }) {}
 
 /**
@@ -118,6 +124,10 @@ export class InvalidParameters extends Schema.TaggedError<InvalidParameters>()("
  *   (its lookup knew it, the calendar does not). Never transient.
  * - `waitedTooLong`: a lookup shared with another request did not finish in
  *   time. Always transient.
+ * - `unitUnclear`: the upstream gives a unit (a letter or an addition) other
+ *   days than its bare house number, and Kliko cannot tell which apply. Never
+ *   transient. Never "not found" and never "no pickups": the resident asks the
+ *   municipality or collector itself.
  */
 export const FailureReason = Schema.Literals([
   "timeout",
@@ -132,7 +142,8 @@ export const FailureReason = Schema.Literals([
   "switchedOff",
   "outOfArea",
   "waitedTooLong",
-  "addressGone"
+  "addressGone",
+  "unitUnclear"
 ])
 export type FailureReason = typeof FailureReason.Type
 

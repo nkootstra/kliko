@@ -27,6 +27,18 @@ export const KNOWN_UNMAPPED: ReadonlyArray<string> = [
 ]
 
 /**
+ * The codes an organisation's run accepts unmapped, where it has its own list: an organisation here must have each of
+ * its dated codes looked at, never passed because another organisation's code of the same name is accepted. Leiden
+ * accepts none: every code it dates is mapped, or the run fails.
+ */
+export const KNOWN_UNMAPPED_BY: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "gemeente-leiden": []
+}
+
+/** The codes `collector`'s run accepts unmapped: its own list, else {@link KNOWN_UNMAPPED}, unchanged for the others. */
+export const knownUnmapped = (collector: string): ReadonlyArray<string> => KNOWN_UNMAPPED_BY[collector] ?? KNOWN_UNMAPPED
+
+/**
  * The portal's stream names as Kliko names them, per collector: the oracle's own table, not the
  * SDK's. Each admission adds its organisation's row from the portal's own names.
  */
@@ -56,6 +68,14 @@ export const ORACLE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     PMD: "PACKAGES",
     Kerstboom: "Kerstboom",
     "Restafval HoogBouw": "RESTHB"
+  },
+  // Leiden's portal names, each paired with one code on every shared day in the pairing survey of 27 December 2026.
+  // Residual waste takes packaging too, one bin for both (see VERIFICATION.md, "Gemeente Leiden").
+  "gemeente-leiden": {
+    Restafval: "GREY_PACKAGES",
+    "Groente, fruit en tuinafval": "GREEN",
+    Papier: "PAPER",
+    Kerstboom: "TREE"
   },
   // The portal's Afvalwijzer template for Utrecht (Fractie_V3 names).
   "gemeente-utrecht": {

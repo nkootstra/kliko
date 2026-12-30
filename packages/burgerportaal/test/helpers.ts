@@ -58,6 +58,8 @@ export const scripted = (
     readonly policy?: Retry.Policy
     readonly fake?: Testing.FakeBurgerportaal
     readonly apiKey?: string | null
+    /** Wraps the scripted client before the SDK gets it (`refusal.ts`'s request count). */
+    readonly client?: (client: HttpClient.HttpClient) => HttpClient.HttpClient
   } = {}
 ) =>
   Effect.gen(function*() {
@@ -103,7 +105,7 @@ export const scripted = (
     )
     const key = options.apiKey === undefined ? Testing.FAKE_API_KEY : options.apiKey
     const layer = Burgerportaal.layerWith({ apiKey: key === null ? Option.none() : Option.some(Redacted.make(key)) }).pipe(
-      Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, options.client === undefined ? client : options.client(client))),
       Layer.provide(Retry.layer(options.policy ?? Retry.noRetries))
     )
     return { layer, seen: Ref.get(seen) }

@@ -2,7 +2,7 @@
  * Serves the real HTTP application in-process and connects Effect's own
  * `McpClient` to it, so tests speak the actual MCP wire protocol.
  */
-import { Calendar, Municipality, ResponseCache, SealedStore, Testing } from "@kliko/core"
+import { Calendar, type Locator, Municipality, ResponseCache, SealedStore, Testing } from "@kliko/core"
 import { MijnAfvalwijzer, Registry, Testing as MawTesting } from "@kliko/mijnafvalwijzer"
 import { Deployment, Opzet, Testing as OpzetTesting } from "@kliko/opzet"
 import { Registry as RovaRegistry, Rova, Testing as RovaTesting } from "@kliko/rova"
@@ -18,7 +18,7 @@ import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Omrin } from "@kliko/omrin"
 import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
 import { Montferland } from "@kliko/montferland"
-import { Straatbeeld } from "@kliko/straatbeeld"
+import { Straatbeeld, Testing as StraatbeeldTesting } from "@kliko/straatbeeld"
 import { KlikoGroep, Testing as KlikoGroepTesting } from "@kliko/klikogroep"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
@@ -369,6 +369,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0018ZZ` in Terneuzen (on Afvalhulp),
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
  * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (Reinis, no home there),
+ * `0050ZZ` in Oudewater and `0051ZZ` in Woerden (Gemeente Woerden en Oudewater, on Ximmio; no home there by default),
  * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
  * `0180ZZ` in De Bilt (upcoming at ROVA from 1 January 2027, not routed; PreZero, outside Kliko, until then),
  * `0183ZZ` in Oost Gelre (left out at ROVA since 18 December 2026),
@@ -376,9 +377,17 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * Kliko, until then),
  * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` and `0042ZZ` in Goes (its own calendar files),
  * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February),
- * `0191ZZ` in Drimmelen (Straatbeeld, left out until its next year is published),
+ * `0191ZZ` in Drimmelen (Straatbeeld),
  * `0192ZZ` in Oude IJsselstreek and `0193ZZ` in Maassluis (Kliko Groep, both served as unlisted).
  */
+/** Straatbeeld's fake: `0191ZZ 1` in Drimmelen with the default Drimmelen-style calendar. */
+const straatbeeldHomes: StraatbeeldTesting.FakeStraatbeeld = {
+  schedules: { "0191ZZ": StraatbeeldTesting.defaultEntries },
+  register: {
+    "0191ZZ": [{ houseNumber: "1", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp", municipality: Municipality.MunicipalityCode.make("1719") }]
+  }
+}
+
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
   "0004ZZ": [hvcMunicipality],
@@ -402,6 +411,8 @@ export const register = {
   "0030ZZ": [Municipality.make("0622", "Vlaardingen")],
   "0031ZZ": [Municipality.make("0606", "Schiedam")],
   "0032ZZ": [Municipality.make("1992", "Voorne aan Zee")],
+  "0050ZZ": [Municipality.make("0589", "Oudewater")],
+  "0051ZZ": [Municipality.make("0632", "Woerden")],
   "0060ZZ": [Municipality.make("1992", "Voorne aan Zee")],
   "0061ZZ": [Municipality.make("1930", "Nissewaard")],
   "0180ZZ": [Municipality.make("0310", "De Bilt")],
@@ -425,27 +436,30 @@ export const register = {
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
  * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin, Afvalhulp, Borsele's site, Montferland's afvalwijzer, Straatbeeld and Kliko Groep,
- * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
- * its requests, say), `store` the KV (to share one cache between servers) and
+ * register and KV. `ximmio`, `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
+ * its requests, say), `store` the KV (to share one cache between servers), `locator` the register (to add postcodes) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`), and `detach` how a load concurrent
  * requests share runs (a forked fiber by default; the Worker's `waitUntil` too).
  */
 export const calendarWith = (options: {
   readonly disabled?: ReadonlyArray<Provider>
+  readonly ximmio?: Layer.Layer<Ximmio>
   readonly opzet?: Layer.Layer<Opzet>
   readonly deafvalapp?: Layer.Layer<DeAfvalApp>
   readonly afvalinfolijn?: Layer.Layer<Afvalinfolijn>
   readonly rd4?: Layer.Layer<Rd4>
   readonly reinis?: Layer.Layer<Reinis>
   readonly amsterdam?: Layer.Layer<Amsterdam>
+  readonly burgerportaal?: Layer.Layer<Burgerportaal>
   readonly store?: Layer.Layer<KeyValueStore.KeyValueStore>
+  readonly locator?: Layer.Layer<Locator.Locator>
   readonly defer?: (write: Effect.Effect<void>) => Effect.Effect<void>
   readonly detach?: (load: Effect.Effect<void>) => Effect.Effect<void>
 } = {}) =>
   Calendar.layer(Collectors.enabled(options.disabled ?? [])).pipe(
     Layer.provide(
       Layer.mergeAll(
-        Ximmio.layerTest(),
+        options.ximmio ?? Ximmio.layerTest(),
         options.opzet ?? Opzet.layerTest(opzetData, prezeroData, darData, middelburgVlissingenData, middelburgData, bestData),
         MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
         Rova.layerTest(rovaData),
@@ -456,16 +470,16 @@ export const calendarWith = (options: {
         options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes),
         Irado.layerTest(iradoHomes),
         options.reinis ?? Reinis.layerTest(reinisHomes),
-        Burgerportaal.layerTest(burgerportaalHomes),
+        options.burgerportaal ?? Burgerportaal.layerTest(burgerportaalHomes),
         Omrin.layerTest(),
         MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly),
         ICalendar.layerTest(icalendarSite),
         Montferland.layerTest(),
-        Straatbeeld.layerTest(),
+        Straatbeeld.layerTest(straatbeeldHomes),
         KlikoGroep.layerTest(klikogroepHomes)
       )
     ),
-    Layer.provide(Testing.layerLocator(register)),
+    Layer.provide(options.locator ?? Testing.layerLocator(register)),
     Layer.provide(ResponseCache.layer({
       secret: settings().cacheSecret,
       ...(options.defer === undefined ? {} : { defer: options.defer }),

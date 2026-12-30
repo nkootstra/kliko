@@ -4,8 +4,10 @@
  * A change to the sources that read the upstream must be a decision: either the same upstream answer can now
  * give another address or schedule (bump `cacheRevision` in the SDK's `src/Client.ts`), or it cannot (record the
  * new hash alone). `cacheRevisions.json` holds both per SDK; this test fails until it matches. A change to
- * errors only (`CollectorUnavailable` and its reason, `AddressNotFound`, retries, timeouts) never needs a bump:
- * errors are never stored.
+ * failures only (`CollectorUnavailable` and its reason, retries, timeouts) never needs a bump: they are never
+ * stored. A "not found" (`AddressNotFound`) is the one failure stored, for an hour and never served stale
+ * (`ResponseCache`'s `notFoundFresh`), so a change to when an SDK answers it needs no bump either: the old
+ * answers end within the hour.
  *
  * Not hashed: what never reaches a stored answer (`Config.ts`, `Retry.ts`, `errors.ts`, `index.ts`,
  * `Coverage.ts`, `Testing.ts`), the registry file, whose data the cache version holds itself, and the
@@ -108,6 +110,7 @@ describe("cache versions of the real registries", () => {
   it.each([
     ["a Ximmio tenant's put-out rules", () => [Collector.cacheVersion(1, Tenant.Tenant, avri), Collector.cacheVersion(1, Tenant.Tenant, changed(Tenant.Tenant, avri, "putOut", withoutFirstKey))]],
     ["a Ximmio tenant's host", () => [Collector.cacheVersion(1, Tenant.Tenant, avri), Collector.cacheVersion(1, Tenant.Tenant, changed(Tenant.Tenant, avri, "host", (h) => h === "https://wasteapi.ximmio.com" ? "https://wasteprod2api.ximmio.com" : "https://wasteapi.ximmio.com"))]],
+    ["an Opzet deployment's title rules", () => [Collector.cacheVersion(1, Deployment.Deployment, hvc), Collector.cacheVersion(1, Deployment.Deployment, changed(Deployment.Deployment, hvc, "titles", () => [{ startsWith: "Papier door ", rule: "MOBILE_DROP_OFF" }]))]],
     ["an Opzet deployment's host", () => [Collector.cacheVersion(1, Deployment.Deployment, hvc), Collector.cacheVersion(1, Deployment.Deployment, changed(Deployment.Deployment, hvc, "host", () => "https://other.example.test"))]],
     ["a DeAfvalApp entry's codes", () => [Collector.cacheVersion(1, DeAfvalApp.Entry, helmond), Collector.cacheVersion(1, DeAfvalApp.Entry, changed(DeAfvalApp.Entry, helmond, "codes", withoutFirstKey))]],
     ["a BurgerPortaal entry's codes", () => [Collector.cacheVersion(1, Burgerportaal.Entry, bar), Collector.cacheVersion(1, Burgerportaal.Entry, changed(Burgerportaal.Entry, bar, "codes", withoutFirstKey))]],

@@ -7,7 +7,8 @@
  * redirects are never followed, and the client's own tracing is off. The
  * address travels in the body, never the URL; the SDK's span records no
  * address. No `Origin` or browser header is sent: the deployment's own API
- * host answers without one.
+ * host answers without one. `house_letter` is empty for a bare number, or
+ * holds one value for a unit (see `answers.ts` for which).
  *
  * A response is accepted only as a 200 with the calendar's JSON, or a 422
  * whose JSON is exactly Straatbeeld's "no data" message. Anything else
@@ -28,13 +29,14 @@ import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.
 import type { Policy } from "../Retry.ts"
 import { CalendarResponse, type Entry, entriesOf, NoData } from "../schemas/Wire.ts"
 
-/** What Straatbeeld is asked: a postcode and number. Its letter field changes nothing (see `findAddresses`). */
+/** What Straatbeeld is asked: a postcode, a number, and what goes in `house_letter` (`null` for the bare number). */
 export interface Key {
   readonly postCode: string
   readonly houseNumber: string
+  readonly houseLetter: string | null
 }
 
-/** What an accepted response held: the postcode's collections, or that Straatbeeld has none for it. */
+/** What an accepted response held: the collections Straatbeeld lists for what was asked, or that it has none. */
 export type Answer = Data.TaggedEnum<{
   Known: { readonly entries: ReadonlyArray<Entry> }
   Unknown: {}
@@ -44,11 +46,11 @@ export const Answer = Data.taggedEnum<Answer>()
 /** One lookup of an address. */
 export type Requester = (operation: string, key: Key) => Effect.Effect<Answer, UpstreamError>
 
-/** The body Straatbeeld's own calendar page posts. `house_letter` is always empty: Straatbeeld ignores it. */
+/** The body Straatbeeld's own calendar page posts: `house_letter` empty, or one letter in upper case. */
 export const RequestBody = Schema.Struct({
   postal_code: Schema.String,
   house_number: Schema.String,
-  house_letter: Schema.Null
+  house_letter: Schema.NullOr(Schema.String)
 })
 
 /** A calendar is ten-odd kilobytes for the rest of a year; a whole year stays far below this. */
@@ -97,7 +99,7 @@ export const makeRequester = (client: HttpClient.HttpClient, host: string, optio
   return (operation, key) =>
     Upstream.send(
       HttpClientRequest.post(CALENDAR_PATH).pipe(
-        HttpClientRequest.schemaBodyJson(RequestBody)({ postal_code: key.postCode, house_number: key.houseNumber, house_letter: null }),
+        HttpClientRequest.schemaBodyJson(RequestBody)({ postal_code: key.postCode, house_number: key.houseNumber, house_letter: key.houseLetter }),
         // Encoding a body the SDK built itself from strings cannot fail; if it ever does, that is a bug.
         Effect.orDie,
         Effect.flatMap((built) => api.execute(built))

@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer"
 import { layer as configLayer, layerConfig, OmrinConfig, type Options } from "./Config.ts"
 import { TransportError, type UpstreamError } from "./errors.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
+import { makePages } from "./operations/pages.ts"
 import { schedules, type SchedulesError } from "./operations/schedules.ts"
 import { makeSessions } from "./operations/session.ts"
 import { Registry, registry } from "./Registry.ts"
@@ -46,7 +47,8 @@ export class Omrin extends Context.Service<Omrin, Interface>()("@kliko/omrin/Omr
  * The longest a whole operation may take, every request and retry included:
  * finding an address (the lookup and one form session, or two when Omrin's
  * unknown-address page is confirmed, up to 8 requests) or reading a calendar
- * (the lookup and one form session, 4 requests). Each request has its own
+ * (the lookup and one form session, 4 requests; none within 30 seconds of the
+ * find that read the same page). Each request has its own
  * timeout (`OMRIN_REQUEST_TIMEOUT`, 10 s) and one retry after a hang, so a
  * chain of them could run far past the 30 s a waiter on a shared load waits
  * (`InFlight`); past this deadline the operation is a transient outage, never
@@ -64,8 +66,9 @@ const withinDeadline = (operation: string) => <A, E>(effect: Effect.Effect<A, E>
 
 export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | OmrinConfig> = Effect.gen(function*() {
   const sessions = makeSessions(yield* HttpClient.HttpClient, yield* OmrinConfig, yield* Retry.Retry)
-  const find = findAddresses(sessions)
-  const read = schedules(sessions, registry.leftOut)
+  const pages = yield* makePages(sessions)
+  const find = findAddresses(sessions, pages.keep)
+  const read = schedules(pages, registry.leftOut)
   return Omrin.of({
     findAddresses: (query) => withinDeadline("find")(find(query)),
     schedules: (query) => withinDeadline("schedules")(read(query))

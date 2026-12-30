@@ -7,9 +7,10 @@
  * register lacks many of them), and asks the full stack (PDOK locator, the
  * Irado collectors) about them. Every sampled home's calendar is compared
  * with the month grid Irado's own website shows for it: the calendar form on
- * `www.irado.nl/afvalkalender`, one session per address with its own cookie
- * jar, read with this file's own parser and stream table, sharing no code
- * with the SDK. A unit Kliko cannot find is checked on the website too: the
+ * `www.irado.nl/afvalkalender`, or the municipality's own page where its
+ * residents are sent there (`/capelle/afvalkalender`), one session per address
+ * with its own cookie jar, read with this file's own parser and stream table,
+ * sharing no code with the SDK. A unit Kliko cannot find is checked on the website too: the
  * website must not find it either.
  *
  * Addresses, session cookies and responses are never written down or logged:
@@ -24,7 +25,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, type Collector, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveRefusal, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -36,6 +37,7 @@ import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import * as TestClock from "effect/testing/TestClock"
 import { collectors, Irado, Registry, toCollector } from "../src/index.ts"
+import * as Redraw from "./redraw.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Irado.layer.pipe(Layer.provide(http))
@@ -58,7 +60,6 @@ type Outcome =
   | "missedSuffix" // not found, with a letter or addition; the website does not find it either
   | "siteFindsKlikoMisses" // not found by Kliko, but the website shows a calendar for it
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /** Stream names no rule maps, seen and accepted as "check with your collector". None so far. */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = []
@@ -66,7 +67,10 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = []
 /** The website's stream classes as Kliko names them: the oracle's own table, not the SDK's. */
 const ORACLE_KEYS: Record<string, string> = { rest: "GREY", gft: "GREEN", papier: "PAPER" }
 
-const SITE = "https://www.irado.nl/afvalkalender"
+/** The path of Irado's calendar page: the general one, or the municipality's own where its residents are sent there. */
+const PAGE = "/afvalkalender"
+const PAGES: Record<string, string> = { "0502": "/capelle/afvalkalender" }
+const SITE = "https://www.irado.nl"
 const USER_AGENT = "kliko-irado-live-test (+https://github.com/nkootstra/kliko)"
 
 const MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
@@ -111,7 +115,7 @@ const readGrid = (html: string, today: string): Effect.Effect<{ readonly months:
  * with its own cookie jar, never shared, stored or logged; redirects are not followed. The house
  * number suffix goes in the website's one field, spelled as its placeholder shows (`a-2`).
  */
-const websiteDays = (input: LiveSample.Sampled["input"], today: string) =>
+const websiteDays = (input: LiveSample.Sampled["input"], today: string, path: string) =>
   Effect.gen(function*() {
     const jar = yield* Ref.make<ReadonlyArray<Cookies.Cookie>>([])
     const client = (yield* HttpClient.HttpClient).pipe(
@@ -119,7 +123,7 @@ const websiteDays = (input: LiveSample.Sampled["input"], today: string) =>
       HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
       HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
     )
-    const page = yield* client.get(SITE)
+    const page = yield* client.get(`${SITE}${path}`)
     if (page.status !== 200) return yield* new OracleError({ what: `form page HTTP ${page.status}` })
     const nonce = /name="wsa_calendar" value="([^"]+)"/.exec(yield* page.text)?.[1]
     if (nonce === undefined) return yield* new OracleError({ what: "no form token on the page" })
@@ -128,13 +132,13 @@ const websiteDays = (input: LiveSample.Sampled["input"], today: string) =>
     const suffix = input.houseLetter !== "" && input.addition !== ""
       ? `${input.houseLetter}-${input.addition}`
       : `${input.houseLetter}${input.addition}`
-    const answer = yield* client.execute(HttpClientRequest.post(SITE).pipe(HttpClientRequest.bodyUrlParams({
+    const answer = yield* client.execute(HttpClientRequest.post(`${SITE}${path}`).pipe(HttpClientRequest.bodyUrlParams({
       appointment_zipcode: postCode.slice(0, 4),
       appointment_zipcode_suffix: postCode.slice(4),
       appointment_housenumber: String(input.houseNumber),
       appointment_housenumber_suffix: suffix,
       wsa_calendar: nonce,
-      _wp_http_referer: "/afvalkalender"
+      _wp_http_referer: path
     })))
     if (answer.status !== 200) return yield* new OracleError({ what: `calendar HTTP ${answer.status}` })
     const grid = yield* readGrid(yield* answer.text, today)
@@ -149,9 +153,11 @@ interface Tallies {
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
   /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
   readonly stopped: Array<ReadonlyArray<string>>
+  /** For each home Kliko found, the streams it dates (Kliko's names) and the streams the website dates (the oracle's). */
+  readonly streams: Array<{ readonly kliko: ReadonlyArray<string>; readonly website: ReadonlyArray<string> }>
 }
 
-const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
+const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies, path: string) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -160,7 +166,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       const error = resolved.failure
       if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
       // Kliko says "not found": the website must not show a calendar either.
-      const site = yield* websiteDays(sampled.input, today)
+      const site = yield* websiteDays(sampled.input, today, path)
       if (site.known) return "siteFindsKlikoMisses" satisfies Outcome
       return (sampled.hasSuffix ? "missedSuffix" : "missedPlain") satisfies Outcome
     }
@@ -170,11 +176,12 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const pickups = yield* calendar.pickups(at, { from: today, to })
     // Every day and stream the website shows, and no other.
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
-    const site = yield* websiteDays(sampled.input, today)
+    const site = yield* websiteDays(sampled.input, today, path)
     if (!site.known) return yield* new OracleError({ what: "the website does not know an address Kliko found" })
     tallies.months.push(site.months)
     if (shown.length === 0) tallies.empty.push(site.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
     tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(site.days, (d) => d.slice(0, 10) <= to), shown))
+    tallies.streams.push({ kliko: Arr.dedupe(Arr.map(shown, (d) => d.slice(11))), website: Arr.dedupe(Arr.map(site.days, (d) => d.slice(11))) })
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type))
     if (regular.length === 0) return "noSchedule" satisfies Outcome
@@ -201,19 +208,69 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Two requests to the endpoint and two to the website per address, a second apart at least. */
 const PACE = "3 seconds"
 
-/** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
-const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
+/**
+ * Set by Irado's first HTTP 403 or 429 in this file, from its endpoint or its website: nothing after it is asked
+ * (`LiveRefusal`). Irado never answers either for one address: an unknown address is a 200 with `{"valid":false}`
+ * (README, "The endpoint"; the SDK accepts nothing but a 200), and a 403 is a block of the whole client
+ * (`.github/live-check.md`, "Every Irado test fails with … HTTP 403").
+ * Also set once three lookups in a row fail on `network` or `timeout` (`LiveRefusal.UNREACHABLE_AFTER`): the rest of
+ * the file is stopped as unreachable, an outage, instead of each test running to its limit.
+ */
+const latch = LiveRefusal.makeLatch("Irado")
+
+/** Homes per stream name (names and counts only): how many sampled homes have at least one day of it. */
+const homesPerStream = (lists: ReadonlyArray<ReadonlyArray<string>>): Record<string, number> =>
+  Object.fromEntries(Arr.map(Arr.dedupe(Arr.flatten(lists)).sort(), (name) => [name, Arr.filter(lists, (l) => l.includes(name)).length]))
+
+/**
+ * Asks about `samples` random addresses in an area, one at a time; returns counts only. Where `Redraw.CAP` applies
+ * (`redraw`), and none of those homes has next year's days nor fails the night, it draws one more random home at a
+ * time, compared like the others, until one has them or the cap is reached (see `redraw.ts`).
+ */
+const sample = (collectorId: string, area: LiveSample.Area, samples: number, redraw = false) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], months: [], empty: [], stopped: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], months: [], empty: [], stopped: [], streams: [] }
+    // The homes whose first try failed and second answered (`retryFailedOnce`), redrawn homes included.
+    const flaky: Array<string> = []
+    const path = PAGES[area.code] ?? PAGE
+    /** One home through Kliko and the website, as the redraw sees it: its outcome, and whether it kept every rule. */
+    const ask = (s: LiveSample.Sampled) =>
+      Effect.gen(function*() {
+        const before = { fidelity: tallies.fidelity.length, empty: tallies.empty.length, seen: tallies.seen.length }
+        // After a 403 or 429, or once unreachable, a home is neither asked again nor followed by others: each later one is stopped, unasked.
+        const retried = yield* latch.ask(classify(collectorId, s, tallies, path)).pipe(
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep(PACE))
+        )
+        flaky.push(...CoreTesting.flakyOf([retried]))
+        const outcome = retried.outcome
+        const faithful = tallies.fidelity.slice(before.fidelity).every((f) => f === "same") &&
+          tallies.empty.slice(before.empty).every((e) => e === "emptyOnBoth") &&
+          Arr.difference(tallies.seen.slice(before.seen), KNOWN_UNMAPPED).length === 0
+        return { outcome, faithful }
+      })
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    const first = yield* Effect.forEach(sampled, ask)
+    const redrawn = !redraw
+      ? undefined
+      : yield* Redraw.forNight(
+        area.code,
+        first,
+        Effect.map(
+          Effect.flatMap(LiveSample.randomAddresses(area, 1), (drawn) => Effect.forEach(drawn, ask)),
+          (homes): { readonly outcome: Outcome; readonly faithful: boolean } => homes[0] ?? { outcome: "failed:no home drawn", faithful: false }
+        )
+      )
+    const outcomes: ReadonlyArray<Outcome> = Arr.map([...first, ...(redrawn?.homes ?? [])], (h) => h.outcome)
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      // Where the redraw applies, its cap, on every night. Then, on a night it ran, the homes it added (`withSuffix` counts the
+      // night's own sample only) and why it stopped, from which the nightly summary says "redraw needed" (`scripts/live-signals.ts`).
+      ...(redraw && Redraw.CAP[area.code] !== undefined ? { redrawCap: Redraw.CAP[area.code] } : {}),
+      ...(redrawn === undefined ? {} : { redrawn: redrawn.homes.length, redrawStop: redrawn.stop }),
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
-      stopped: CoreTesting.countStopped(tallies.stopped),
+      stoppedTypes: CoreTesting.countStopped(tallies.stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
@@ -222,11 +279,13 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky,
       unknownTypes: Arr.dedupe(tallies.seen),
       websiteMonths: Arr.dedupe(tallies.months),
       sameDaysAsWebsite: Arr.filter(tallies.fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same")
+      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same"),
+      klikoStreams: homesPerStream(Arr.map(tallies.streams, (s) => s.kliko)),
+      websiteStreams: homesPerStream(Arr.map(tallies.streams, (s) => s.website))
     }
   })
 
@@ -255,11 +314,17 @@ const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (m
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(served)("$collector: $municipality.name", ({ collector, municipality }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
+      const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted, true)
       report({ code: municipality.code, ...tally })
       faithful(tally)
-      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
-    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+      assert.isAbove(
+        tally.nextYear,
+        0,
+        tally.redrawStop === "cap"
+          ? `no home with next year's pickups in ${tally.tried} random homes, the redraw's cap (see redraw.ts)`
+          : "random addresses here resolve with next year's pickups"
+      )
+    }).pipe(Effect.provide(stack)), timeoutFor(Math.max(SAMPLES, ...Object.values(Redraw.CAP)))) // each case's limit: the largest redraw's
 })
 
 /** Units with an addition, which Irado's register often lacks: counted apart, and held to the website's answer. */
@@ -302,8 +367,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and Voorne 
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
         LiveSample.someAddress({ code: c }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-          Effect.flatMap((query) => checkNeighbour(collector, query)),
-          Effect.tap(() => Effect.sleep("2 seconds"))
+          Effect.flatMap((query) => latch.guard(checkNeighbour(collector, query))),
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("2 seconds"))
         ))
       report({
         code,
@@ -326,10 +391,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Irado's own answers", 
       // No real address has the number 99999 or the addition ZZ9: Irado must not answer for either.
       const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }], (input) =>
         Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
-          Effect.flatMap(c.findAddresses),
-          Effect.map(() => "found"),
-          Effect.catch((e) => Effect.succeed(e._tag)),
-          Effect.tap(() => Effect.sleep("1 second"))
+          Effect.flatMap((query) =>
+            latch.guard(c.findAddresses(query).pipe(
+              Effect.map(() => "found"),
+              Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
+            ))),
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("1 second"))
         ))
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)

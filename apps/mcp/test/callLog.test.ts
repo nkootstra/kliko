@@ -135,7 +135,7 @@ describe("one log line per tool call", () => {
         }))
     }))
 
-  it.effect("logs a call the rate limit refuses, as failed with its code, without the address or IP", () =>
+  it.effect("logs a call the rate limit refuses, as limited, without the address or IP", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T12:00:00Z")
       const log = capturing()
@@ -148,8 +148,9 @@ describe("one log line per tool call", () => {
       assert.deepStrictEqual(rest, [], "exactly one line")
       assert.include(line, "\"caller\":\"guest\"")
       assert.include(line, "\"tool\":\"get_next_pickup\"")
-      assert.include(line, "\"ending\":\"failed\"")
-      assert.include(line, "\"code\":-32002")
+      assert.include(line, "\"ending\":\"limited\"")
+      assert.include(line, "\"toolError\":true")
+      assert.include(line, "\"code\":null")
       assert.include(line, "\"lookups\":[]", "refused before any lookup")
       const all = log.lines.join("\n")
       for (const secret of ["0000ZZ", "192.0.2.77"]) assert.notInclude(all, secret)

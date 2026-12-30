@@ -37,3 +37,20 @@ export const recheckDue = (after: string, today: string): boolean => after < tod
 /** The rechecks of municipalities not served yet: one under test has its own live test. */
 export const pendingRechecks = (codesUnderTest: ReadonlyArray<string>) =>
   Arr.filter(RECHECKS, (r) => !Arr.contains(codesUnderTest, r.code))
+
+/**
+ * A dated recheck of each `leftOut` entry in `Tenant.ts`: a nightly sample of six Oudewater homes holds none left out
+ * about one night in eleven even while a third of homes are (about (2/3)^6), so a clean night proves nothing. From the
+ * day after `after` the nightly check fails with "due", so a person runs 30 fresh homes. The bar is `stoppedTypes`: no home
+ * with GREEN, GREY or PACKAGES in December 2026 and none in 2027 (the look-back sees December until mid-February).
+ * Not `leftOut` 0: a home that never had a type (shared containers, no GFT bin) keeps the notice for good, and how
+ * many such homes Oudewater has is not known.
+ */
+export const LEFT_OUT_RECHECKS = [
+  {
+    code: "0589",
+    name: "Oudewater",
+    after: "2027-01-04",
+    survey: "the live test at 30 fresh homes for 0589, before mid-February; remove `leftOut` from Tenant.ts when `stoppedTypes` has no GREEN, GREY or PACKAGES"
+  }
+]

@@ -73,3 +73,24 @@ export const distinct = (fields: ReadonlyArray<string>, pair: { readonly route: 
     values: (): ReadonlyArray<Found> => [...found.values()]
   }
 }
+
+/**
+ * How long a page may take on average. On 24 December 2026 most pages of 10,000 rows took 2 to 3 s and one about
+ * 30 s, and the pass ran out of a fixed 600 s before it reported.
+ */
+export const SECONDS_PER_PAGE = 15
+
+/** The fewest milliseconds from one page request to the next: never more than about a request a second. */
+export const PAGE_SPACING_MS = 1_000
+
+/** The test's own limit: the pass must report before it, cut off or not. */
+export const TEST_TIMEOUT_MS = 20 * 60_000
+
+/**
+ * How long the pages after the first may take before the pass stops, reports how far it got and fails: a page's
+ * average time each, and never closer than a minute to the test's own limit, so the report is always written.
+ */
+export const budgetMs = (pages: number): number => Math.min(pages * SECONDS_PER_PAGE * 1_000, TEST_TIMEOUT_MS - 60_000)
+
+/** How long to wait before the next page, after one that took `tookMs`. */
+export const pauseMs = (tookMs: number): number => Math.max(0, PAGE_SPACING_MS - tookMs)

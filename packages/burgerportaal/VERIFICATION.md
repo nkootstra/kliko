@@ -22,7 +22,7 @@ The owner's conditions, and where the code keeps each:
 - **The key never goes in the repository.** It is read through `Config` as a `Redacted` value (`BURGERPORTAAL_API_KEY`: a Worker secret bound by Alchemy, `.env` for local and live runs, a GitHub secret for CI), sent only to Google's sign-in hosts in the `X-Goog-Api-Key` header (never in a URL), and never logged. With no key set the collectors are withdrawn: their municipalities are answered as not covered, never as an error, and nothing is asked (`collectors` in `src/Client.ts`; tested in `test/client.test.ts` and the workerd check).
 - **No browser impersonation.** Every request carries Kliko's own user agent (`kliko-burgerportaal/0.1.0 (+https://github.com/nkootstra/kliko)`). If Google or 21south blocks or rate-limits Kliko, Kliko stops and the owner is told; it never works around it.
 - **The late-October "403" was a user-agent block, not a block on non-browser clients.** In late October 2026 BurgerPortaal refused requests carrying python-requests' default user agent. xirixiz/homeassistant-afvalwijzer fixed it on 2026-10-28 (commit `b23b75d`, #729, "Fix Burgerportaal requests blocked by default User-Agent") by sending its own honest user agent, `Afvalwijzer (+https://github.com/xirixiz/homeassistant-afvalwijzer)`, with no browser impersonation. Kliko works the same way: its own user agent above, never a browser's.
-- **Minimal anonymous sign-ups.** One account per isolate, made on the first lookup that needs one. Its ID token (an hour) is kept in a `SynchronizedRef` and renewed with the refresh token five minutes before it expires; a new account only when Google refuses the refresh token. After a failed sign-in (a refusal, a 429, a timeout, or a lookup interrupted while signing in) every lookup fails at once for a minute, or for a 429's `Retry-After` when longer, instead of asking again. A sign-up is never retried after a timeout or a broken connection, since the account may have been made, and a 429 from Google is never retried. A token BurgerPortaal refuses after renewal starts the same cooldown, so a lasting refusal costs no refresh per lookup. Four concurrent cold lookups make one sign-up (tested). Never a sign-up per lookup (`src/operations/token.ts`; `test/http.test.ts` counts them). Live tests are paced.
+- **Minimal anonymous sign-ups.** One account per isolate, made on the first lookup that needs one. Its ID token (an hour) is kept in memory, one lookup at a time reading or renewing it (lookups waiting for a renewal look every 10 ms on their own timer, never woken by another Worker request: `bun run test:workerd` shows three of five such lookups hanging with a lock; a turn still held after 21 s, its lookup's request gone, passes to the next, and the late lookup's result is dropped but for a refusal's cooldown), and renewed with the refresh token five minutes before it expires; a new account only when Google refuses the refresh token. After a failed sign-in (a refusal, a 429, a timeout, or a lookup interrupted while signing in) every lookup fails at once for a minute, or for a 429's `Retry-After` when longer, instead of asking again. A sign-up is never retried after a timeout or a broken connection, since the account may have been made, and a 429 from Google is never retried. A token BurgerPortaal refuses after renewal starts the same cooldown, so a lasting refusal costs no refresh per lookup. Four concurrent cold lookups make one sign-up (tested). Never a sign-up per lookup (`src/operations/token.ts`; `test/http.test.ts` counts them). Live tests are paced.
 - **Never logged:** the token, the anonymous account's uid, BurgerPortaal's `addressId`. The uid is not even read.
 - **Exact addresses.** Postcode, number, letter and addition, or "not found". Never the last row of the list, the way the Home Assistant source does.
 - **An empty calendar is never "no pickups" until proven.** An address with no pickup at all is unavailable until the registry's `emptyCalendar` says `NoKerbside` for that organisation, which the live test must prove first.
@@ -71,7 +71,7 @@ The address lookup gives a unit's letter and addition in one field. Kliko compar
 - No unit matched only once spaces and hyphens were removed.
 - The other 2, both at RMN: 1 unit with an addition that the data API does not list, and 1 bare number listed in two rows. Neither is another way of writing a unit; both stay "not found".
 - Breda's organisation was not in this pass.
-- The first attempt asked about 30 numbers in 35 seconds and the data API answered 429 (too many requests). It was stopped and rerun at one lookup every 3 seconds, with no 429. Since then the whole live test pauses 3 seconds after every address, neighbour and diagnostic lookup (`PACE` in `test/live.test.ts`).
+- The first attempt asked about 30 numbers in 35 seconds and the data API answered 429 (too many requests). It was stopped and rerun at one lookup every 3 seconds, with no 429. Since then the whole live test pauses 3 seconds after every address, neighbour and diagnostic lookup (`PACE` in `test/live.test.ts`). Since 24 December the live test also stops asking 21south at its first HTTP 429: the refused home is not asked again, and every later home, neighbour and own-answer lookup fails unasked (`test/refusal.ts`). Since 25 December a 403 stops it the same way, as PDOK's draws already stop at both, and a home after the refusal no longer waits a pace for a second try that would ask nothing.
 
 **The rule (team-lead's decision, 17 December 2026: stricter matching inside the owner's exact-unit condition).** One row that matches the unit is the unit, as before. Of several, only the one written exactly as above (case and surrounding spaces aside) is the unit; none or several of those is "not found", never the first, the last or the bare number. `test/client.test.ts` gives a letter with an addition and an addition alone that read the same each its own row and calendar, and keeps two rows written the same way "not found"; breaking the preference, or taking the first of several, fails them.
 
@@ -81,14 +81,14 @@ Per organisation, in its own change, with the shared PDOK sampler and paced requ
 
 ## Homes with no days: the live test's bound
 
-Every accepted share of homes with no days at all is bounded in the live test (`test/emptyShare.ts`), on every run, the nightly check included. The bound covers homes with no days in Kliko or on the portal (`emptyOnBoth`), and homes with none against a printed calendar (`emptyUnreadable`). The owner accepted these shares in the admissions recorded below: RMN, Assen, BAT (Goirle), Breda, BAR-Afvalbeheer (Albrandswaard included), and Nijkerk's placeholder.
+Every accepted share of homes with no days at all is bounded in the live test (`test/emptyShare.ts`), on every run, the nightly check included. The bound covers homes with no days in Kliko or on the portal (`emptyOnBoth`), and homes with none against a printed calendar (`emptyUnreadable`). The owner accepted these shares in the admissions recorded below: RMN, Assen, BAT (Goirle), Breda, BAR-Afvalbeheer (Albrandswaard included), Leiden (its tree-only shares), and Nijkerk's placeholder.
 
 - **The table.** The share is kept per collector, municipality and stratum, from the run the owner accepted, as each admission recorded it. A municipality whose run had none is listed with 0. A stratum a run skipped allows none, unless the owner accepted it unproven: IJsselstein's units with an addition (skipped, 6 addresses with a postcode) are listed as accepted unproven, reported in their counts line and never asserted or summed. Albrandswaard's are from the run the owner accepted (seed 941629687), not the earlier rerun.
 - **Per collector and stratum, over the night: asserted on every run.** The empty homes are summed over the collector's municipalities. The sum is tested against the sum of their binomials, each at the recorded share plus a margin of 3 homes in 30 (never above 1). It fails when the sum is above the fewest homes whose chance of being exceeded is at most α. Each row counts with the homes it tried.
 - **Per cell (one municipality and stratum): asserted on every run, at every size (the owner's decision, 18 December 2026).** The same binomial bound for the cell alone, also in the counts line (`noScheduleAllowed`). At the nightly sample it has teeth only for the random homes of the nine municipalities whose admission recorded at most 3 of 30 empty: Baarn (0308) and Zeist (0355), 5 of 6 allowed; Houten (0321), Tilburg (0855), Oisterwijk (0824), Goirle (0785), Moerdijk (1709) and Barendrecht (0489), 4 of 6; Altena (1959), 5 of 6. One of them with every random home empty fails the night (tested offline). Every other random cell allows all 6, and every unit cell both its units, at the nightly sample (a unit stratum samples a third of `KLIKO_LIVE_SAMPLES`: 2 nightly, 10 in an admission run). Asserting the cells costs a healthy night at most 7.4 in 10,000 of going red, cells and sums together, at every share plus its margin (1 in a million at the shares as recorded): within the 1 in 100, which α already spreads over every cell.
-- **α.** The night's 1 in 100 is spread over every check the table makes: 68 cells and 21 collector-stratum sums, so 0.01 / 89. An offline test (`test/emptyShare.test.ts`) takes every municipality and stratum the nightly samples, from the registry (served and starting municipalities), not from the table. It fails if one is neither recorded nor accepted unproven. It then computes a healthy night's chance of going red at the nightly sample (6 random homes, 2 units), with every share as recorded, over the checks a night asserts (every cell and every sum), and asserts it is under 1 in 100; it is about 1 in a million, and at most 7.4 in 10,000 with every share at its recorded value plus the margin. The per-30 bound of this change's first version, never merged, went red on 86% of healthy nights by the same computation.
+- **α.** The night's 1 in 100 is spread over every check the table makes: 72 cells and 25 collector-stratum sums, so 0.01 / 97. Adding Leiden's cells lowered α from 0.01 / 89. No nightly bound changed, nor any at 30 random homes. At an admission run's 10 units, three bounds went from 9 to 10: Soest's (0342) and Altena's (1959) units with a letter, and Nijkerk's (0267) units with an addition. An offline test (`test/emptyShare.test.ts`) takes every municipality and stratum the nightly samples, from the registry (served and starting municipalities), not from the table. It fails if one is neither recorded nor accepted unproven. It then computes a healthy night's chance of going red at the nightly sample (6 random homes, 2 units), with every share as recorded, over the checks a night asserts (every cell and every sum), and asserts it is under 1 in 100; it is about 1 in a million, and at most 7.4 in 10,000 with every share at its recorded value plus the margin. The per-30 bound of this change's first version, never merged, went red on 86% of healthy nights by the same computation.
 - **What the nightly check can detect, at 6 random homes and 2 units.** Every random home empty fails the summed check for RMN, BAT, Breda and BAR-Afvalbeheer (tested offline). Short of that, a rise in empty homes is seen only when it is large: the uniform share at which RMN's random homes fail 9 nights in 10 is 59%; BAT's is 62%, Breda's and BAR-Afvalbeheer's 77%.
-- **What it cannot detect.** One municipality whose every home has no days, outside the nine above: its 6 random homes stay within its own cell and its collector's sum even when every other municipality has none (RMN's sum allows 20 of 42, BAT's 8 of 18, Breda's and BAR-Afvalbeheer's 11 of 18; tested offline). A doubled share, at any collector. Assen serves one municipality, so it passes even with every home empty (6 of 6 random homes, 2 of 2 units allowed; tested offline). IJsselstein's units with an addition are never judged, accepted unproven. At the nightly sample units have no teeth per municipality, and their sums allow every unit at Breda and BAR-Afvalbeheer and nearly every one at RMN and BAT. An admission run's 10 units per stratum are judged per municipality, at the bounds in the table.
+- **What it cannot detect.** One municipality whose every home has no days, outside the nine above: its 6 random homes stay within its own cell and its collector's sum even when every other municipality has none (RMN's sum allows 20 of 42, BAT's 8 of 18, Breda's and BAR-Afvalbeheer's 11 of 18; tested offline). A doubled share, at any collector. Assen serves one municipality, so it passes even with every home empty (6 of 6 random homes, 2 of 2 units allowed; tested offline). Leiden, also one municipality, passes with every home empty even at an admission run's sample. IJsselstein's units with an addition are never judged, accepted unproven. At the nightly sample units have no teeth per municipality, and their sums allow every unit at Breda and BAR-Afvalbeheer and nearly every one at RMN and BAT. An admission run's 10 units per stratum are judged per municipality, at the bounds in the table.
 - **Anything not in the table allows none, at any sample size.** That covers another collector, another municipality or another stratum, unless the owner accepted it unproven.
 - **Unchanged.** A home with no days in Kliko but days on the portal (`emptyInKlikoOnly`) fails everywhere, as before.
 - **The nightly summary.** Its "No schedule" column shows these homes per municipality and stratum, the ones Kliko answers "unavailable". Homes with Christmas-tree days only are not included.
@@ -212,6 +212,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 
 **Open, for the owner.**
 - **This year only: 3 of 56 homes** (1 of 30 random homes, 2 of 10 units with a letter). All three have paper and residual-waste days through December 2026 and none in 2027. The portal shows the same. Admitted today, Kliko would answer them "no pickups" for 2027. The rule "no home has this year only" fails.
+- **`KERST` as `TREE`: the source.** Utrecht's public page [Ophalen kerstbomen](https://www.utrecht.nl/wonen-en-leven/afval/ophalen-kerstbomen) (read on 26 December 2026) says that from 11 to 22 January trees are collected on special days, that residents see their day in the Utrechtse Afvalapp, and that they put the tree "op de plek waar u normaal uw afval aanbiedt", where they normally put out their waste. Trees are collected there on a dated day, so `KERST` maps to `TREE`. The page names no address.
 - **Empty calendars: 5 of 56 homes** (1 of 30 random homes). Neither the API nor the portal lists any day, and the portal gives no container or text. With `emptyCalendar: "Unproven"`, Kliko answers these "unavailable", never "no pickups". Admitted today, about 3% of random Utrecht homes (1 of 30) would get "unavailable", rising to about 9% across the unit-weighted sample.
 
 ## Gemeente Assen (`gemeente-assen`): Assen 0106
@@ -242,6 +243,8 @@ None of them mentions PMD bags, underground containers or flats; all speak of re
 The published calendar agrees: no PMD day in 2027 in the 8-home count above, and about 26 residual waste days a year per home in 2027 (131 over 5), every two weeks.
 
 So from 1 January 2027 the code `REST` is shown as residual waste and packaging together (`GREY_PACKAGES`, "restafval en pmd"); its 2026 days stay residual waste (`GREY`). This is in the registry entry's `codesFrom`. A `PMD` day the portal still lists is still shown as packaging; none is listed in 2027. The put-out rule (art. 6 under f) is unchanged: the reports name no new rule. The live test's own table follows the same day (`ORACLE_LABELS_FROM` in `test/labels.ts`). If Assen's own publication says otherwise, it wins.
+
+The nightly summary's "Collections that stop while the home's others go on" therefore lists Assen's `GREY` and `PACKAGES` for homes with 2026 days of both: from 2027 their days are `GREY_PACKAGES`, a type of its own, which goes on. This is the merge above, expected and not a new gap.
 
 ### Code table
 
@@ -622,6 +625,47 @@ The units Kliko had missed are now found, and are empty on both sides, as the po
 
 **Albrandswaard: the owner's decision (17 December 2026): accepted**, the same way. In its run 35 of 60 homes were empty on both sides (6 of 30 random homes, 29 of 30 units). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
 
+## Gemeente Leiden (`gemeente-leiden`): Leiden 0546, admission run passed on 27 December 2026
+
+The owner accepted its tree-only share and the empty bound that follows from it on 28 December 2026 (see "Tree-only homes" below).
+
+### Sources
+
+- **The organisation id, `452048812597352136`.** No official Leiden page publishes it, and Kliko did not derive it from the portal or the app. It comes from the public GitHub project GraafG/assen-afvalmonitor, at commit `8b96f8616a9f9a326732b682715fca9d9d26eb39` (24 December 2026). In `docs/api.md`, the table "Organisation IDs" has the row `` `452048812597352136` | Leiden ``, beside the ids Kliko already uses for Assen, BAR-Afvalbeheer, Nijkerk, RMN, Groningen, BAT, Utrecht and Breda, which all match. The table was added on 3 June 2026 (commit `db0748e9`). It was read on 25 December 2026 through GitHub's API; none of that project's code was run.
+  - The owner decided on 24 December 2026 that Leiden may be added if the id is published on GitHub. The admission run is what confirms it: every sampled home must resolve under this id with Leiden's CBS code, and every neighbour must be refused.
+- **The stream codes `REST`, `GFT`, `PAPIER` and `KERSTBOOM` were assumptions until the pairing survey of 27 December 2026.** At the 3 homes it could compare, no other code was dated, and each fell on exactly the days of one portal name: `REST` on "Restafval" (27 of 27 days), `GFT` on "Groente, fruit en tuinafval" (25 of 25), `PAPIER` on "Papier" (13 of 13), `KERSTBOOM` on "Kerstboom" (1 of 1). A fourth home's portal page opened its calendar in one step, which the test could not read yet. The tree code's pairing rests on that one day; the admission run below then compared every tree day with the portal. No other source names Leiden's codes: GraafG's documentation lists codes for Assen only, and no Leiden page names BurgerPortaal's codes. Leiden's run accepts no unmapped code (`KNOWN_UNMAPPED_BY` in `test/labels.ts`), so a new code fails it.
+- **Which bin each stream goes in:** Leiden's Verzameluitvoeringsbesluit (CVDR671427), Besluit IV. GFT, paper and residual waste each have their own minicontainer. Residual waste takes plastic, cans and drink cartons too, which are sorted out afterwards (gemeente.leiden.nl, "Restafval en plastic").
+- **Put-out rules** (gemeente.leiden.nl, read on 24 December 2026). Bins: on the collection day, before 7.00 ("Ophaalschema afval"). Christmas trees: on the listed day, before 7.30, at the residual-waste container or the minicontainers' spot ("Ophalen van kerstbomen").
+
+### Admission run (27 December 2026): passed
+
+`KLIKO_LIVE_SAMPLES=30`, seed 2712546, at `f495175c`, counts only. Compared per home with 21south's portal for Leiden (`/p/leiden/landing/`, read by `test/oracle.ts`), days and streams, from today.
+
+| Sample | `holds` | Homes | Bins in 2027 | Bins this year only | Tree day only | Nothing listed | Same as the portal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Random homes | 76,701 | 30 | 7 | 0 | 23 | 0 | 30 of 30 |
+| Units with a letter | 11,352 | 10 | 2 | 0 | 8 | 0 | 10 of 10 |
+| Units with both | 1,658 | 10 | 0 | 0 | 10 | 0 | 10 of 10 |
+| Units with an addition (`KLIKO_LIVE_SAMPLES=18`) | 6 | 6 | 0 | 0 | 6 | 0 | 6 of 6 |
+| **All** | | **56** | **9** | **0** | **47** | **0** | **56 of 56** |
+
+- The admission run skipped the units with an addition: Leiden has only 6 addresses with one and a postcode, fewer than the 10 it asks for. They were sampled an hour later at the same seed, 6 draws.
+- No home was missed, placed elsewhere or failed; no code was unmapped. 21south refused nothing.
+- Neighbours: Leiderdorp (0547), Oegstgeest (0579), Voorschoten (0626) and Zoeterwoude (0638) were each 4 of 4 not found at Leiden's organisation. This and the 56 resolved homes confirm the organisation id.
+- Three smaller runs came first, the same day: two stopped on the test's own portal reader (Leiden names neither its calendar nor its group as others do), the third is the pairing survey above. A run of 4 homes (seed 2026122706) then read both of the portal's layouts, 4 of 4 the same.
+- **Most of Leiden has no bin day at 21south.** 23 of 30 random homes list only the Christmas-tree day. Nothing points to days still to be published: all 6 random homes with a December day also have 2027 days, and none has December days alone. Were 2027 missing at many homes, some would show December days only. It does not rule out that the portal lacks a home's bins in both years. Leiden's tree page speaks of underground containers for residual waste ("Ophalen van kerstbomen"), but the portal does not say per home which it uses.
+
+### Tree-only homes
+
+BurgerPortaal lists days from today only. So on 27 December, a home whose 2027 bins are not published yet but which has a tree day in January reads the same as a home with no bins: tree-only (`seasonalOnly`). The owner allows tree-only homes if the portal shows the same for them (24 December 2026), so there is no limit on them. Leiden's run makes the difference visible instead (`test/treeOnly.ts`):
+
+- Every answer for a Leiden home with no regular bin day ahead says Kliko can confirm none (`no_bin_day_confirmed`; the registry's `treeDayOnly`, the owner's decision of 25 December 2026), never that nothing goes out. A home that lists nothing at all stays the collector's "no days" answer (`emptyCalendar` is `Unproven`).
+- A home with a bin day left in December and none in 2027 fails the run.
+- Each sample reports, for its homes with bins, how many have December days, how many have 2027 days, and how many have both.
+- Each sample reports its tree-only homes per stratum. The owner has seen it: 23 of 30 random homes, recorded on 28 December 2026 in `TREE_ONLY_SEEN`. An offline guard (`leiden.test.ts`) fails without that record.
+- In mid-January, rerun with the same seed and sample size. That is the same homes only if each area's `draws`, `holds` and `drawn` lines match 27 December's; otherwise it is a fresh sample. Homes are never recorded. After its tree day a tree-only home lists nothing and reads as `emptyOnBoth`, so compare `seasonalOnly + emptyOnBoth` per stratum on 27 December with `emptyOnBoth` and `seasonalOnly` in January. A home that is still empty once 2027 is published counts against the empty share recorded from 27 December.
+- **The empty share (the owner's decision, 28 December 2026): the run's tree-only shares.** The run recorded no home without any day. Once the tree days have passed, each tree-only home lists nothing, so about 23 of 30 random homes will be empty on both sides and hear that Kliko can't read the calendar. `test/emptyShare.ts` therefore records 23 of 30 random homes, 8 of 10 units with a letter, 6 of 6 with an addition and 10 of 10 with both. The price: with these shares the live test passes at any sample size even if every sampled Leiden home is empty, so it cannot see Leiden's calendar disappear.
+
 ## Gemeente Nijkerk (`gemeente-nijkerk`): Nijkerk 0267, left out
 
 **Left out (`excluded`).** The admission run of 17 December 2026 failed (see "Admission run" below). The code table stays in the registry, and so does the oracle in the live test, for a later admission.
@@ -736,6 +780,18 @@ One home had no schedule and could not be compared. The report does not say whet
 
 In this sample, the data API listed GFT on 1 and 2 September and omitted it on 3 September. Keep the 31 August cut and the admission rules unchanged.
 
+### The printed calendar re-read on 26 December 2026
+
+"Afvalkalender 2027", as linked from `www.nijkerk.eu/afvalkalender`, was downloaded once and read again on 26 December 2026. Its SHA-256 is `3d365e9b478a18734a77f347e4a8e6a40c38cbadb7728bdcdc4baab8f928c8bf`.
+
+- The summer GFT dots run to Friday 3 September. September's first row has a dot on Wednesday 1, Thursday 2 and Friday 3.
+- Monday 30 August to Friday 3 September all fall in ISO week 35. So no transcription error and no week-number error explains the difference.
+- `test/weekPattern.ts` follows the owner's reading (a), the cut at 31 August, as written.
+- Neither reading matches the data API. On 21 December all 9 Wednesday and Thursday homes listed GFT on 1 or 2 September, which the cut leaves out. All 7 Friday homes lacked it on 3 September, which the dots include.
+- Following the dots would be an owner decision, not a correction, and it would still fail on the Friday homes.
+
+Nijkerk stays left out. Nothing here changes the oracle or the admission rules.
+
 ## Revalidation run, 23 December 2026
 
 Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
@@ -760,3 +816,31 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Nieuwegein | 0356 | 2312247 | 55 | 55 | 30 | 0 | 6 | 19 | 0 | 0 | 49 | Passed |
 
 Seasonal only is homes whose only days are seasonal rounds (the Christmas-tree round); Same days compares Kliko's days with the portal's for every home.
+
+## Utrecht and Groningen: what 2026 showed, 27 December 2026
+
+Counted while the portal still listed 2026 (it goes back to January 2026), because this can't be read once 2026 is gone. Both cities stay under `excluded`. Seed 271202, 60 homes per city, counts only, read from the portal for all of 2026 and 2027 and from Kliko from today on. The survey itself is not in the repository. No lookup failed.
+
+| Utrecht (0344) | Homes | Bins in both years | Bins in 2026 only | Christmas tree only | Nothing listed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Random homes | 30 | 17 | 0 | 7 | 6 |
+| Units with a letter | 10 | 9 | 0 | 0 | 1 |
+| Units with an addition | 10 | 9 | 0 | 0 | 1 |
+| Units with both | 10 | 5 | 1 | 0 | 4 |
+| **All** | **60** | **40** | **1** | **7** | **12** |
+
+| Groningen (0014) | Homes | Bins in both years | Bins in 2027 only | Bins in 2026 only | `KCA` and tree days only | Nothing listed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Random homes | 30 | 23 | 2 | 3 | 2 | 0 |
+| Units with a letter | 10 | 6 | 1 | 3 | 0 | 0 |
+| Units with an addition | 10 | 8 | 0 | 0 | 2 | 0 |
+| Units with both | 10 | 4 | 0 | 1 | 3 | 2 |
+| **All** | **60** | **41** | **3** | **7** | **7** | **2** |
+
+- **Kliko shows the same as the portal at all 120 homes.** Both read 21south's data, so a day missing there is missing from both.
+- **Utrecht's `KERST` is confirmed.** All 94 tree days, at 47 homes, fall in 11 to 22 January 2027, the period utrecht.nl gives ("Ophalen kerstbomen").
+- **Utrecht, bins that stop: 1 of 60 in this table, 2 of 60 by the admission rule.** One home has residual waste and paper in 2026 and neither in 2027. One unit with a letter has a bin day in 2027, but none of any kind after January; the admission rule counts that as "this year only" too. One unit with a letter also loses its paper round; the counts don't say whether that is the same home. On 15 December the rule counted 3 of 56.
+- **Groningen, bins that stop.** All 7 homes had paper only, and its last day in 2026 had already passed. Each still has some day in 2027, but no bin day. This is not the count of 17 December: those 6 homes had paper through December. Here the month of the last paper day was not recorded, so a round that ended earlier in 2026 can't be told from one that waits for its 2027 dates.
+- **What the counts can't tell.** A home that uses shared containers looks the same as one whose calendar is missing: the portal lists nothing for either. No portal calendar was unreadable, and no address failed to resolve.
+- **`holds` per sample** (random, letter, addition, both), for a rerun at the same seed: Utrecht 202,103, 16,682, 13,641 and 690; Groningen 139,758, 22,315, 16,966 and 2,301. Compare only if they match.
+- **Empty and seasonal homes in January.** Once 2026 is gone, a home whose bins stopped looks like one that never had any. Compare a January run with these counts.
