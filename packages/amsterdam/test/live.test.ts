@@ -277,7 +277,7 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
       assert.isAbove(atStart, 0, "the table lists homes")
       const pages = Survey.pagesFor(atStart, SURVEY_PAGE_SIZE)
       assert.isNumber(pages, String(pages))
-      const survey = Survey.distinct(SURVEYED, { route: "afvalwijzerBasisroutetypeCode", fraction: "afvalwijzerFractieCode" }, PlainDate.toParts(today).year)
+      const survey = Survey.distinct(SURVEYED, { route: "afvalwijzerBasisroutetypeCode", fraction: "afvalwijzerFractieCode" }, today)
       survey.add(first._embedded.afvalwijzer)
       // With one page, the first page's count is also the last page's.
       const atEnd = { count: atStart }

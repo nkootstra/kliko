@@ -7,6 +7,7 @@
  * 21 December 2026), and a free-text value is not a safe query parameter.
  */
 
+import type { PlainDate } from "@kliko/core"
 import { countPaper, paperCounts } from "./paperSurvey.ts"
 
 /** Amsterdam refuses pages past 100 (see `fromTable` in the live test). */
@@ -51,7 +52,7 @@ const valueOf = (row: SurveyRow, field: string): string | undefined => {
  * with each route type (`"GFT on ROLCONTAIN"`), each with the first row that holds it, in reading order.
  * Fed a page at a time (`add`), it keeps only each value's first row and the ids read, never every row.
  */
-export const distinct = (fields: ReadonlyArray<string>, pair: { readonly route: string; readonly fraction: string }, year: number) => {
+export const distinct = (fields: ReadonlyArray<string>, pair: { readonly route: string; readonly fraction: string }, today: PlainDate.PlainDate) => {
   const paper = paperCounts()
   const found = new Map<string, Found>()
   const ids: Array<string> = []
@@ -63,7 +64,7 @@ export const distinct = (fields: ReadonlyArray<string>, pair: { readonly route: 
     paper,
     add: (rows: ReadonlyArray<SurveyRow>): void => {
       for (const row of rows) {
-        countPaper(paper, row, year)
+        countPaper(paper, row, today)
         ids.push(String(row["id"]))
         for (const field of fields) {
           const value = valueOf(row, field)

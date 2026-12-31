@@ -211,7 +211,7 @@ const paperSummary = (paper: unknown): Array<string> => {
     ["Syntax", "bare", "stated", "otherSyntax", "nonstandardSpacing"],
     ["Stated year", "statedStale", "statedCurrent", "statedNext", "statedLater"],
     ["Weekday fit without year", "fitPrevious", "fitCurrent", "fitNext", "ambiguous"],
-    ["Checks", "invalid", "unordered", "weekdayUnknown", "weekdayMismatch"],
+    ["Checks", "invalid", "unordered", "weekdayUnknown", "weekdayMismatch", "allPast"],
     ["28-day cycle", "complete", "short", "irregular", "cycleUnknown"],
     ["Route start", "anchorMatch", "anchorMismatch", "anchorUnknown"],
     ["Notice", "noticeAbsent", "noticeOverlap", "noticeClear", "noticeUnknown"]

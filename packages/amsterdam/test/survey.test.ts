@@ -3,6 +3,7 @@
  * in what it read, so no value has to be sent back to Amsterdam.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { PlainDate } from "@kliko/core"
 import { readFileSync } from "node:fs"
 import * as Survey from "./survey.ts"
 
@@ -49,7 +50,7 @@ describe("the weekly survey's values", () => {
   ]
 
   it("finds each value once, with the first row that holds it, markup and all, and never a null", () => {
-    const survey = Survey.distinct(["route", "notice"], pair, 2027)
+    const survey = Survey.distinct(["route", "notice"], pair, PlainDate.firstOfYear(2027))
     survey.add(rows.slice(0, 2))
     survey.add(rows.slice(2))
     assert.deepStrictEqual(survey.ids(), ["1", "2", "3", "4"], "every id read, across pages")
@@ -112,8 +113,25 @@ describe("interval 1 Papier slash rows", () => {
     afvalwijzerBuitenzettenVanafTot: null, afvalwijzerInstructie2: null,
     afvalwijzerAfvalkalenderMelding: null, afvalwijzerAfvalkalenderVan: null, afvalwijzerAfvalkalenderTot: null
   })
-  const start = () => Survey.distinct([frequency], { route: "route", fraction: "fraction" }, 2027)
+  const start = (today = PlainDate.firstOfYear(2027)) => Survey.distinct([frequency], { route: "route", fraction: "fraction" }, today)
   const full = "22-1 / 19-2 / 19-3 / 16-4 / 14-5 / 11-6 / 9-7 / 6-8 / 3-9 / 1-10 / 29-10 / 26-11 / 24-12"
+
+  it("counts only current-year lists whose last date passed before the survey day", () => {
+    const past = (today: string) => {
+      const survey = start(PlainDate.PlainDate.make(today))
+      survey.add([row("22-1 / 19-2"), row("Data 2027 : 22-1 / 19-2"), row("22-1 / 19-2", "vrijdag, donderdag"),
+        row("32-1 / 5-2"), row("19-2 / 22-1"), row("Data 2026 : 23-1 / 20-2"), row("23-1 / 20-2"), row("7-1 / 4-2")])
+      return survey.paper.allPast
+    }
+    assert.strictEqual(past("2027-02-19"), 0)
+    assert.strictEqual(past("2027-02-20"), 2)
+  })
+
+  it("cleans padded fraction and interval fields and counts blank notices as absent", () => {
+    const survey = start()
+    survey.add([{ ...row(full), afvalwijzerFractieCode: " \tPapier ", afvalwijzerPerXWeken: " 1\t", afvalwijzerAfvalkalenderMelding: " \t " }])
+    assert.deepStrictEqual([survey.paper.rows, survey.paper.noticeAbsent, survey.paper.noticeUnknown], [1, 1, 0])
+  })
 
   it("counts repeated rows across pages even when interval 4 supplied the first example", () => {
     const survey = start()
