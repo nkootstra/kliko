@@ -7,6 +7,8 @@
  * 21 December 2026), and a free-text value is not a safe query parameter.
  */
 
+import { countPaper, paperCounts } from "./paperSurvey.ts"
+
 /** Amsterdam refuses pages past 100 (see `fromTable` in the live test). */
 export const MAX_PAGES = 100
 
@@ -49,7 +51,8 @@ const valueOf = (row: SurveyRow, field: string): string | undefined => {
  * with each route type (`"GFT on ROLCONTAIN"`), each with the first row that holds it, in reading order.
  * Fed a page at a time (`add`), it keeps only each value's first row and the ids read, never every row.
  */
-export const distinct = (fields: ReadonlyArray<string>, pair: { readonly route: string; readonly fraction: string }) => {
+export const distinct = (fields: ReadonlyArray<string>, pair: { readonly route: string; readonly fraction: string }, year: number) => {
+  const paper = paperCounts()
   const found = new Map<string, Found>()
   const ids: Array<string> = []
   const keep = (what: string, value: string, row: SurveyRow) => {
@@ -57,8 +60,10 @@ export const distinct = (fields: ReadonlyArray<string>, pair: { readonly route: 
     if (!found.has(key)) found.set(key, { what, value, row })
   }
   return {
+    paper,
     add: (rows: ReadonlyArray<SurveyRow>): void => {
       for (const row of rows) {
+        countPaper(paper, row, year)
         ids.push(String(row["id"]))
         for (const field of fields) {
           const value = valueOf(row, field)

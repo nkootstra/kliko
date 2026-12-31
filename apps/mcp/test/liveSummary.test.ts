@@ -750,6 +750,25 @@ describe("live summary: collections that stop while others go on", () => {
 describe("live summary: Amsterdam's weekly survey", () => {
   const weekly = (markdown: string) => markdown.split("## Amsterdam, weekly checks")[1]?.split("\n## ")[0] ?? ""
 
+  it("prints only fixed paper labels and safe counts after a complete pass", () => {
+    const show = (paper: unknown, incomplete = false) => weekly(summarise(results("passed"), [
+      { stratum: "weekly survey", values: 1, paper, incomplete }
+    ]).markdown)
+    assert.include(show({ rows: 0 }), "Interval 1 Papier slash rows: 0")
+    assert.notInclude(show({ rows: 0 }, true), "Papier")
+    for (const rows of [-1, 0.1, Number.MAX_SAFE_INTEGER + 1, "Teststraat", null]) {
+      assert.notInclude(show({ rows }), "Papier")
+    }
+    assert.notInclude(show(Object.create({ rows: 1 })), "Papier")
+    assert.notInclude(show({ get rows() { throw new Error("unexpected access") } }), "Papier")
+    const key = (rows: number) => changeKey(summarise(results("failed"), [{ stratum: "weekly survey", paper: { rows } }]).markdown)
+    assert.strictEqual(key(0), key(5))
+    const report = show({ rows: 2, complete: 1, short: -3, invalid: "Teststraat", Testdorp: 5 })
+    assert.include(report, "complete 1")
+    assert.notInclude(report, "Test")
+    assert.notInclude(report, "-3")
+  })
+
   it("says how far a survey cut off got, and that nothing was judged", () => {
     const { markdown } = summarise(results("failed"), [
       { code: "9999", stratum: "weekly survey", incomplete: true, pagesRead: 41, pages: 59, rows: 410000, requests: 41 }
