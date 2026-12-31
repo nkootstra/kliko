@@ -10,7 +10,7 @@ import { HttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { Rova, Testing } from "../src/index.ts"
-import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, planFor, reported, streamCounts, strictVerdict, unnamedStreams } from "./crossCheck.ts"
+import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, planFor, reported, runResult, streamCounts, strictVerdict, unnamedStreams } from "./crossCheck.ts"
 import { type Home, MIN_BASELINE, tally, verdict } from "./leusdenCrossCheck.ts"
 
 const YEAR = 2027
@@ -307,21 +307,37 @@ describe("planFor", () => {
 
 describe("Leusden's report: homes with a stream MijnAfvalwijzer cannot name", () => {
   // Each home: rest, GFT, paper and PMD through 2026 plus a stream no rule maps, all at ROVA in 2027 but that one.
-  // The unnamed stream is left out of the baseline, so every home reads complete and the verdict is pass, as #388 ran it.
-  it.effect("are counted in Leusden's report, and the verdict is unchanged", () =>
+  // The unnamed stream is left out of the baseline, so every home reads complete and the mapped verdict alone is pass.
+  it.effect("are counted in Leusden's report, and the mapped verdict is unchanged", () =>
     Effect.gen(function*() {
       const judged = yield* Effect.forEach(Arr.makeBy(30, (i) => i + 1), (n) => judge(LEUSDEN, n))
       const homes = Arr.map(judged, (j): Home => j.home)
       assert.deepStrictEqual(Arr.dedupe(Arr.map(judged, outcome)), ["complete"])
       assert.strictEqual(verdict(tally(homes)), "pass")
       assert.deepStrictEqual(reported(LEUSDEN, extra(judged)), { unmapped: 30 })
-      // De Bilt's strict plan, over the same homes, cannot pass on them.
+      // The strict verdict blocks admission for both plans.
       assert.strictEqual(strictVerdict(tally(homes), extra(judged)), "unknown")
       assert.deepStrictEqual(reported(DE_BILT, extra(judged)), { unmapped: 30, gripRefused: { unpublished: 0, published: 0 } })
     }).pipe(Effect.provide(sites(
       Object.fromEntries(Arr.makeBy(30, (i) => [`/nl/0000ZZ/${i + 1}/`, page2026([{ date: "2026-11-20", code: "zzzonbekend", label: "Onbekende stroom" }])])),
       rovaClient(Object.fromEntries(Arr.makeBy(30, (i) => [`0000ZZ:${i + 1}:`, home(rova2027)])))
     ))))
+
+  it.effect("blocks Leusden when a complete home also has an unmapped baseline stream", () =>
+    Effect.gen(function*() {
+      const mixed = yield* judge(LEUSDEN)
+      assert.strictEqual(outcome(mixed), "complete")
+      const run = [...times(MIN_BASELINE - 1, complete), mixed]
+      assert.strictEqual(runResult(LEUSDEN, tally(run.map((j) => j.home)), extra(run), false).verdict, "unknown")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": page2026(unmappedOnly.entries) }, rovaClient({ "0000ZZ:1:": home(rova2027) })))))
+
+  it.effect("blocks Leusden when a dropped home has only unmapped streams alongside 30 complete homes", () =>
+    Effect.gen(function*() {
+      const dropped = yield* judge(LEUSDEN)
+      assert.strictEqual(outcome(dropped), "noBaseline")
+      const run = [dropped, ...times(MIN_BASELINE, complete)]
+      assert.strictEqual(runResult(LEUSDEN, tally(run.map((j) => j.home)), extra(run), false).verdict, "unknown")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": unmappedOnly }, rovaClient({ "0000ZZ:1:": home([]) })))))
 
   it("reports none for Leusden when every stream is named", () => {
     assert.deepStrictEqual(reported(LEUSDEN, extra(times(30, complete))), { unmapped: 0 })

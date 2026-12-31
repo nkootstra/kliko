@@ -159,13 +159,15 @@ The same cross-check for Leusden (`KLIKO_CROSSCHECK=leusden`), counts only:
   | Unmapped at Mijn Afvalwijzer, October to December | Homes | Streams ROVA has in 2027 besides the named ones |
   | --- | ---: | --- |
   | `GFT afval` and `PMD` | 9 | GFT and packaging |
-  | `GFT afval` and `PMD` | 1 | packaging only: no GFT |
-  | `PMD` | 1 | none: no packaging |
+  | `GFT afval` and `PMD` | 1 | packaging only |
+  | `PMD` | 1 | none |
 
-  So 2 of 11 homes lack a 2027 stream that the check itself did not count. All 10 compared homes read as complete on their named types alone. That run ends as "no baseline" by design, because it compares fewer than 30 homes.
+  Two of 11 homes may lack a 2027 stream. The report shows only additions. It omits a type already named in the baseline, even if ROVA lists it. The labels alone cannot establish a mapping. All 10 compared homes read as complete on their named types alone. That run ends as "no baseline" by design, because it compares fewer than 30 homes.
 - Every run finished; a 403 or 429 would have stopped it. Leusden stays `upcoming`.
 
-Mijn Afvalwijzer drops the 2026 calendar at New Year, so this comparison cannot be repeated from 1 January.
+The admission check now returns `unknown` if an otherwise passing run counts any unmapped stream. This includes a home with only unmapped streams in the baseline. A mapped gap still gives `gaps`. Fewer than 30 comparable homes still gives `noBaseline`. One date per mapped type in 2027 shows only that ROVA published that type. It cannot confirm collection frequency or coverage throughout the year.
+
+Mijn Afvalwijzer drops the 2026 calendar on 1 January 2027. The 30-home ROVA check can then verify published dates, but it cannot repeat the comparison or show that the gaps closed. Investigate missed addresses and empty calendars. Before admission, confirm expected paper, GFT and PMD service per home with ROVA or the municipality, or document an explicit owner exception. Record counts only.
 
 ## Upcoming
 

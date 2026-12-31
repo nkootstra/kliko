@@ -4,10 +4,7 @@
  * at a time, after the PDOK draw: MijnAfvalwijzer's year before against ROVA's year, judged by `leusdenCrossCheck.ts`.
  * Offline tests drive it over both SDKs' fakes (`crossCheck.test.ts`). Counts in, counts out: never an address.
  *
- * Leusden's plan keeps #388's behaviour exactly: any failure at ROVA stops the check. Its report
- * line only gained counts: `unmapped`, and `streams`, the names of the streams no rule maps.
- * De Bilt's plan adds two rules, because the home it exists to find looks different there, and because a type
- * MijnAfvalwijzer cannot name would leave the baseline unseen:
+ * Both plans use the strict verdict. Leusden stops on a GRIP refusal. De Bilt checks the calendar separately.
  *
  * - **GRIP's refusal.** The De Bilt home ROVA knew with no 2027 day was refused by ROVA's GRIP endpoint (500
  *   `ADDRESS_INVALID`, `VERIFICATION.md`, "De Bilt"), and the SDK fails such a home, which under Leusden's plan would stop
@@ -43,7 +40,7 @@ export interface Plan {
   /** The collector until 31 December, whose calendar MijnAfvalwijzer shows. */
   readonly before: string
   readonly gripRefusal: GripRefusal
-  /** Count unmapped types and GRIP-refused homes, and let neither pass. */
+  /** Include GRIP refusal counts in the report. Both plans block a pass on unmapped types. */
   readonly strict: boolean
 }
 
@@ -143,11 +140,7 @@ export const streamCounts = (judged: ReadonlyArray<Judged>): Readonly<Record<str
   Arr.reduce(judged, {} as Readonly<Record<string, number>>, (counts, j) =>
     j.streams === undefined ? counts : { ...counts, [j.streams]: (counts[j.streams] ?? 0) + 1 })
 
-/**
- * What a plan's report line holds besides the tally: a strict plan's counts in full; Leusden's only `unmapped`, so a
- * reader can see a stream MijnAfvalwijzer could not name (left out of the baseline) though its verdict ignores it. A
- * Leusden pass counts as evidence only with `unmapped` 0.
- */
+/** Leusden stops on a GRIP refusal, so only De Bilt reports refusal counts. */
 export const reported = (plan: Plan, x: Extra): Partial<Extra> => (plan.strict ? x : { unmapped: x.unmapped })
 
 /**
@@ -164,6 +157,11 @@ export const strictVerdict = (t: Tally, x: Extra): StrictVerdict => {
   if (v !== "pass") return v
   return x.unmapped > 0 || x.gripRefused.published > 0 ? "unknown" : v
 }
+
+export const runResult = (plan: Plan, t: Tally, x: Extra, stopped: boolean) => ({
+  verdict: stopped ? "incomplete" : strictVerdict(t, x),
+  ...reported(plan, x)
+})
 
 /** A GRIP refusal: the SDK's `addressGone` from the GRIP request. */
 const isGripRefusal = (e: { readonly _tag: string }): boolean =>

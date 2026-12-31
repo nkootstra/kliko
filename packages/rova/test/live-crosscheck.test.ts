@@ -1,7 +1,7 @@
 /**
  * Opt-in cross-check of a municipality moving to ROVA, per plan (`crossCheck.ts`): Leusden (#388) and De Bilt. Never
- * part of the nightly run. De Bilt's plan runs with `KLIKO_CROSSCHECK=debilt` and adds its two rules (GRIP's refusal,
- * unmapped types; see `crossCheck.ts`); everything below holds for both, with De Bilt in place of Leusden.
+ * part of the nightly run. Both plans block a pass on unmapped types. De Bilt (`KLIKO_CROSSCHECK=debilt`) also
+ * checks the calendar after a GRIP refusal. Leusden stops on refusal.
  *
  * Leusden: opt-in cross-check, never part of the nightly run (`scripts/live-run.ts` runs `test/live.test.ts`
  * only). For the same random Leusden homes (PDOK, seeded), each home's regular types at MijnAfvalwijzer in October to
@@ -43,8 +43,8 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Registry, Rova } from "../src/index.ts"
-import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, type Plan, planFor, reported, Stopped, streamCounts, strictVerdict } from "./crossCheck.ts"
-import { type Home, MAX_DRAWS, MIN_BASELINE, tally, verdict } from "./leusdenCrossCheck.ts"
+import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, type Plan, planFor, reported, runResult, Stopped, streamCounts } from "./crossCheck.ts"
+import { type Home, MAX_DRAWS, MIN_BASELINE, tally } from "./leusdenCrossCheck.ts"
 
 const http = FetchHttpClient.layer
 const sites = Layer.mergeAll(
@@ -70,7 +70,7 @@ const checkHome = (plan: Plan, year: number, rovaId: number, seen: Ref.Ref<Reado
     return yield* judgeHome(plan, year, rovaId, { ...s.input, houseNumber: String(s.input.houseNumber) }, Effect.sleep(PACE))
   })
 
-/** The check for one plan: Leusden's assertions and report line, and a strict plan's counts and verdict besides. */
+/** The check for one plan: both plans use the same admission verdict. */
 const crossCheck = (plan: Plan, draws: number) =>
   Effect.gen(function*() {
     const year = yield* Config.Int("KLIKO_CROSSCHECK_YEAR").pipe(Config.withDefault(2027))
@@ -93,13 +93,13 @@ const crossCheck = (plan: Plan, draws: number) =>
     )
     const all = tally(homes())
     const x = extra(judged)
-    const v = Option.isSome(stopped) ? "incomplete" : plan.strict ? strictVerdict(all, x) : verdict(all)
+    const result = runResult(plan, all, x, Option.isSome(stopped))
+    const v = result.verdict
     LiveSample.report({
       crosscheck: `${plan.name}: MijnAfvalwijzer Oct-Dec ${year - 1} against ROVA ${year}`,
       code: plan.code,
-      verdict: v,
       ...all,
-      ...reported(plan, x),
+      ...result,
       streams: streamCounts(judged),
       ...Option.match(stopped, { onNone: () => ({}), onSome: (r) => ({ incomplete: true, stopped: r }) })
     })
@@ -111,7 +111,7 @@ const crossCheck = (plan: Plan, draws: number) =>
         `on a page reaching back before 1 December. After New Year, or on trimmed pages, there is nothing to compare. ` +
         `Never admit on it. Counts: ${JSON.stringify({ ...all, ...reported(plan, x) })}`
     )
-    assert.notStrictEqual(v, "unknown", `a compared home had an unmapped type, or GRIP refused a home ROVA has days for: ${JSON.stringify({ ...all, ...x })}`)
+    assert.notStrictEqual(v, "unknown", `a home had an unmapped type, or GRIP refused a home ROVA has days for: ${JSON.stringify({ ...all, ...x })}`)
     assert.strictEqual(v, "pass", `homes with late-${year - 1} days missing at ROVA, or losing a type: ${JSON.stringify({ ...all, ...reported(plan, x) })}`)
   })
 
