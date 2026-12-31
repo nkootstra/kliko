@@ -7,13 +7,15 @@
  * its own; the live test's default latch is `hostLatchDefault.test.ts`'s.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { Testing as CoreTesting } from "@kliko/core"
 import { LiveRefusal } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import { readFileSync } from "node:fs"
 import { client, maassluis, type Mode, nameOf, oij, sampled, setUp } from "./hostFakes.ts"
-import { contractSignals, signalsSection } from "../../../scripts/live-signals.ts"
+import { summarise } from "../../../scripts/live-summary.ts"
+import { contractSignals, nightCounts, signalsSection } from "../../../scripts/live-signals.ts"
 import { failedOf, oracleDays, oracleWord } from "./liveClassify.ts"
 
 const fresh = () => LiveRefusal.makeLatches((host) => `Kliko Groep at ${new URL(host).hostname}`)
@@ -25,6 +27,8 @@ const at = (modes: Partial<Record<string, Mode>>) => {
 
 const isNetwork = (f: string) => /^failed:network: /.test(f)
 const host = oij.portal.host
+const municipality = CoreTesting.testMunicipality
+const local = { ...oij, served: [municipality], unlisted: oij.unlisted.map((u) => ({ ...u, municipality })) }
 
 describe("Kliko Groep's live test stops a portal's host, never the other", () => {
   it.effect.each([["refuses", 403, "refused", 1], ["throttles", 429, "rateLimited", 4]] as const)("a host that %s (%i) is stopped after its first lookup; the other portal keeps every home", ([mode, status, reason, requests]) =>
@@ -68,6 +72,33 @@ describe("Kliko Groep's live test stops a portal's host, never the other", () =>
       const recheck = yield* sampled(oij, 30, http, latches(host))
       assert.deepStrictEqual([recheck.tried, recheck.failed], [30, Arr.makeBy(30, () => LiveRefusal.unreachableAfter(nameOf(oij), "network"))])
       assert.deepStrictEqual({ host: asked[host], pdok: asked["pdok"] }, before)
+    }))
+
+  it.effect("counts each confirmed 412 once in the summary, signals and history", () =>
+    Effect.gen(function*() {
+      yield* setUp
+      const { http, latches } = at({ [host]: "unknown" })
+      const tally = yield* sampled(local, 6, http, latches(host))
+      const report = { entry: "klikogroep", code: municipality.code, ...tally }
+      assert.deepStrictEqual(report.failed, [])
+      assert.strictEqual(report.missedPlain, 6)
+      const { markdown } = summarise({ testResults: [] }, [report])
+      assert.include(markdown, "| klikogroep | 9999 | 6 | 0 | 0 | 0 | 6 | 0 |")
+      assert.include(markdown, "not found for 6 of 6 homes")
+      assert.strictEqual(nightCounts([report], (s) => s, "december").areas[0]?.missed, 6)
+    }))
+
+  it.effect("distinguishes an exact unit in the municipality from a unit outside it without asking the portal", () =>
+    Effect.gen(function*() {
+      yield* setUp
+      const asked: Record<string, number> = {}
+      const http = client({}, asked, true)
+      const latch = fresh()(host)
+      const listed = yield* sampled(local, 1, http, latch)
+      const outside = yield* sampled(oij, 1, http, latch)
+      assert.deepStrictEqual([listed.unitRefused, listed.missedSuffix, listed.missedPlain], [1, 0, 0])
+      assert.deepStrictEqual([outside.unitRefused, outside.missedSuffix, outside.missedPlain], [0, 1, 0])
+      assert.isUndefined(asked[host])
     }))
 
   it.effect("any answer resets the count: Kliko Groep's 412 for unknown homes too", () =>

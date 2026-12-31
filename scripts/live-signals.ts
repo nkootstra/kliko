@@ -190,16 +190,14 @@ const failureSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyA
 }
 
 /**
- * Homes that answered with a schedule: what is left of the sample once failed lookups, homes not found,
- * homes with no kerbside schedule, real addresses the calendar does not list (`NotListed`, which its
- * live test checks against the collector's own answer) and homes the collector has no data for (`noData`,
- * Reinis's units: no day and no word, answered "not answering right now") are taken out. Only these can
- * show that next year is not published: an area whose every home is one of the others (Terneuzen's units,
- * mostly unlisted or without kerbside days) says nothing about publication. Nearly every home without
- * data is a signal of its own. `notListedButShown` is a bug, not taken out.
+ * Only a regular schedule can show a gap next year. Subtract disjoint outcomes once.
+ * A declined unit (unitRefused), an empty calendar (noDays) and a calendar without
+ * regular pickups (seasonalOnly) count separately from noSchedule. Keep notListedButShown
+ * in the count because a schedule was shown in error.
  */
 const withSchedule = (r: Report, tried: number, missed: number, failed: number): number =>
-  tried - failed - missed - num(r, "noSchedule") - num(r, "noData") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix")
+  tried - failed - missed - num(r, "noSchedule") - num(r, "noData") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix") -
+  num(r, "unitRefused") - num(r, "noDays") - num(r, "seasonalOnly")
 
 /**
  * A row whose test redrew more homes until one had next year's days (Irado's Capelle aan den IJssel and Vlaardingen,
@@ -242,7 +240,8 @@ const redrawSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyAr
 
 /** Areas where nearly every sampled home has no schedule, is not found or has no data, or where none has days next year. */
 const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => {
-  const out: Array<Signal & { entry: string }> = []
+  const out: Array<Signal> = []
+  const byEntry = new Map<string, Set<string>>()
   for (const r of reports) {
     // A recheck is the same municipality asked again; it is judged on its own line by its test.
     if (typeof r["tried"] !== "number" || r["recheck"] === true || notASample(r)) continue
@@ -251,22 +250,33 @@ const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): Readonl
     const next = typeof r["nextYear"] === "number" ? r["nextYear"] : typeof r["dated"] === "number" ? r["dated"] : undefined
     const failed = list(r, "failed").length
     const area = areaOf(r, scrub)
+    const entry = entryOf(r, scrub)
+    const scheduled = withSchedule(r, tried, missed, failed)
+    const before = out.length
+    if (nearlyAll(num(r, "noDays"), tried)) {
+      out.push({ class: "publication", line: `${area}: no days listed for ${num(r, "noDays")} of ${tried} homes` })
+    } else if (nearlyAll(num(r, "seasonalOnly"), tried)) {
+      out.push({ class: "publication", line: `${area}: no regular pickups for ${num(r, "seasonalOnly")} of ${tried} homes` })
+    }
     if (nearlyAll(num(r, "noSchedule"), tried) && !emptyExpected(r)) {
-      out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: no schedule for ${num(r, "noSchedule")} of ${tried} homes` })
+      out.push({ class: "contract change", line: `${area}: no schedule for ${num(r, "noSchedule")} of ${tried} homes` })
     } else if (nearlyAll(missed, tried)) {
-      out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: not found for ${missed} of ${tried} homes` })
+      out.push({ class: "contract change", line: `${area}: not found for ${missed} of ${tried} homes` })
     } else if (nearlyAll(num(r, "noData"), tried)) {
       // Kliko answers "not answering right now" (`noDays`) for nearly every home: the collector lost or has not published its data.
-      out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: no data for ${num(r, "noData")} of ${tried} homes` })
-    } else if (next !== undefined && next === 0 && tried >= 5 && withSchedule(r, tried, missed, failed) > 0) {
-      out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: none of ${withSchedule(r, tried, missed, failed)} homes with a schedule have days next year` })
+      out.push({ class: "publication", line: `${area}: no data for ${num(r, "noData")} of ${tried} homes` })
+    } else if (next === 0 && tried >= 5 && scheduled > 0) {
+      out.push({ class: "publication", line: `${area}: none of ${scheduled} homes with a schedule have days next year` })
+    }
+    if (out.length > before) {
+      const areas = byEntry.get(entry) ?? new Set<string>()
+      areas.add(area)
+      byEntry.set(entry, areas)
     }
   }
-  // Two or more areas of one entry on the same night: likely the whole entry, not one municipality.
-  const byEntry = new Map<string, number>()
-  for (const s of out) byEntry.set(s.entry, (byEntry.get(s.entry) ?? 0) + 1)
-  const wide = [...byEntry].filter(([, n]) => n > 1).map(([entry, n]): Signal => ({ class: "look at it", line: `${entry}: ${n} areas at once (one change across the entry?)` }))
-  return [...wide, ...out.map(({ entry: _, ...s }) => s)]
+  // An area can have both a near-total outcome and a gap in its remaining schedules.
+  const wide = [...byEntry].filter(([, areas]) => areas.size > 1).map(([entry, areas]): Signal => ({ class: "look at it", line: `${entry}: ${areas.size} areas at once (one change across the entry?)` }))
+  return [...wide, ...out]
 }
 
 /** Values Kliko leaves out that the mapping table does not list, by label, with the areas they were seen in. */
