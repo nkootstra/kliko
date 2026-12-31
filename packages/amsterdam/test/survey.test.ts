@@ -3,6 +3,7 @@
  * in what it read, so no value has to be sent back to Amsterdam.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { PlainDate } from "@kliko/core"
 import { readFileSync } from "node:fs"
 import * as Survey from "./survey.ts"
 
@@ -49,7 +50,7 @@ describe("the weekly survey's values", () => {
   ]
 
   it("finds each value once, with the first row that holds it, markup and all, and never a null", () => {
-    const survey = Survey.distinct(["route", "notice"], pair)
+    const survey = Survey.distinct(["route", "notice"], pair, PlainDate.firstOfYear(2027))
     survey.add(rows.slice(0, 2))
     survey.add(rows.slice(2))
     assert.deepStrictEqual(survey.ids(), ["1", "2", "3", "4"], "every id read, across pages")
@@ -100,5 +101,76 @@ describe("the live survey's source", () => {
     assert.notInclude(survey, "[in]")
     // The only parameters it sends: the homes filter, the order, the page, its fields and the count.
     assert.include(survey, '...HOMES_WITH_DAYS, ["_sort", "id"], ["_pageSize", String(SURVEY_PAGE_SIZE)], ["page", String(number)], ["_fields", SURVEY_FIELDS.join(",")], ...(count ? [["_count", "true"] as const] : []) ]')
+  })
+})
+
+describe("interval 1 Papier slash rows", () => {
+  const frequency = "afvalwijzerAfvalkalenderFrequentie"
+  const row = (list: string, days = "vrijdag") => ({
+    [frequency]: list, afvalwijzerPerXWeken: "1", afvalwijzerFractieCode: "Papier",
+    afvalwijzerOphaaldagen2: days, afvalwijzerRoutenaam: "Testdorp_vanaf_27januari_2023",
+    afvalwijzerBasisroutetypeCode: "ROLCONTAIN", afvalwijzerFractieNaam: null,
+    afvalwijzerBuitenzettenVanafTot: null, afvalwijzerInstructie2: null,
+    afvalwijzerAfvalkalenderMelding: null, afvalwijzerAfvalkalenderVan: null, afvalwijzerAfvalkalenderTot: null
+  })
+  const start = (today = PlainDate.firstOfYear(2027)) => Survey.distinct([frequency], { route: "route", fraction: "fraction" }, today)
+  const full = "22-1 / 19-2 / 19-3 / 16-4 / 14-5 / 11-6 / 9-7 / 6-8 / 3-9 / 1-10 / 29-10 / 26-11 / 24-12"
+
+  it("counts only current-year lists whose last date passed before the survey day", () => {
+    const past = (today: string) => {
+      const survey = start(PlainDate.PlainDate.make(today))
+      survey.add([row("22-1 / 19-2"), row("Data 2027 : 22-1 / 19-2"), row("22-1 / 19-2", "vrijdag, donderdag"),
+        row("32-1 / 5-2"), row("19-2 / 22-1"), row("Data 2026 : 23-1 / 20-2"), row("23-1 / 20-2"), row("7-1 / 4-2")])
+      return survey.paper.allPast
+    }
+    assert.strictEqual(past("2027-02-19"), 0)
+    assert.strictEqual(past("2027-02-20"), 2)
+  })
+
+  it("cleans padded fraction and interval fields and counts blank notices as absent", () => {
+    const survey = start()
+    survey.add([{ ...row(full), afvalwijzerFractieCode: " \tPapier ", afvalwijzerPerXWeken: " 1\t", afvalwijzerAfvalkalenderMelding: " \t " }])
+    assert.deepStrictEqual([survey.paper.rows, survey.paper.noticeAbsent, survey.paper.noticeUnknown], [1, 1, 0])
+  })
+
+  it("counts repeated rows across pages even when interval 4 supplied the first example", () => {
+    const survey = start()
+    survey.add([{ ...row(full), afvalwijzerPerXWeken: "4" }, { ...row(full), afvalwijzerFractieCode: "Rest" }, row("om de 4 weken")])
+    assert.strictEqual(survey.paper.rows, 0)
+    survey.add([row(full), row(full)])
+    assert.strictEqual(survey.values().length, 2)
+    assert.deepStrictEqual([survey.paper.rows, survey.paper.fitCurrent, survey.paper.complete, survey.paper.anchorMatch], [2, 2, 2, 2])
+  })
+
+  it("checks both year edges and every gap before counting a full cycle", () => {
+    const survey = start()
+    survey.add([row("Data 2027 : " + full), row(full.slice(7)), row(full.slice(0, -8)), row(full.replace("19-2 / ", ""))])
+    assert.deepStrictEqual([survey.paper.statedCurrent, survey.paper.complete, survey.paper.short, survey.paper.irregular], [1, 1, 2, 1])
+  })
+
+  it("checks a 14-date year, duplicate dates and missing weekday evidence", () => {
+    const survey = start()
+    const fourteen = "1-1 / 29-1 / 26-2 / 26-3 / 23-4 / 21-5 / 18-6 / 16-7 / 13-8 / 10-9 / 8-10 / 5-11 / 3-12 / 31-12"
+    survey.add([row(fourteen), row(fourteen.slice(6)), row("1-1 / 1-1"), row(full, "")])
+    const p = survey.paper
+    assert.deepStrictEqual([p.complete, p.short, p.unordered, p.weekdayUnknown, p.cycleUnknown], [1, 1, 1, 1, 2])
+  })
+
+  it("keeps stale, ambiguous, invalid, unordered and unrecognised evidence separate", () => {
+    const survey = start()
+    survey.add([row("Data 2026 : 23-1 / 20-2"), row("23-1 / 20-2"), row("22-1 / 19-2", "vrijdag, donderdag"),
+      row("31-2 / 1-3"), row("19-2 / 22-1"), row("Teststraat / Testdorp"), row("7-1/4-2"), row("Data 2027 : 23-1 / 20-2")])
+    const p = survey.paper
+    assert.deepStrictEqual([p.statedStale, p.fitPrevious, p.ambiguous, p.invalid, p.unordered, p.otherSyntax, p.fitNext, p.weekdayMismatch], [1, 1, 1, 1, 1, 1, 1, 1])
+    assert.notInclude(JSON.stringify(p), "Test")
+  })
+
+  it("distinguishes known skips from unreadable notices and off-cycle dates", () => {
+    const survey = start()
+    survey.add([{ ...row("1-1 / 29-1"), afvalwijzerAfvalkalenderMelding: "Op 25 en 26 december en 1 januari legen we geen rolcontainers.",
+      afvalwijzerAfvalkalenderVan: "2026-12-16T00:00:00", afvalwijzerAfvalkalenderTot: "2027-01-01T00:00:00" },
+      { ...row(full), afvalwijzerAfvalkalenderMelding: "Teststraat" }])
+    assert.deepStrictEqual([survey.paper.noticeOverlap, survey.paper.noticeUnknown, survey.paper.anchorMismatch], [1, 1, 1])
+    assert.notInclude(JSON.stringify(survey.paper), "Teststraat")
   })
 })

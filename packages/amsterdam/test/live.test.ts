@@ -45,6 +45,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Amsterdam, Registry, Rule, toCollector } from "../src/index.ts"
 import { makeTableSample, ownAnswer, raw, sample, type Stratum, TABLE, watched } from "./liveClassify.ts"
+import { BLANK_ADDRESS } from "./paperSurvey.ts"
 import * as Reminders from "./reminders.ts"
 import { AddressFields, RuleRow } from "../src/schemas/Wire.ts"
 import * as Survey from "./survey.ts"
@@ -227,18 +228,6 @@ const SURVEY_FIELDS: ReadonlyArray<string> = [
   "id",
   ...Object.keys(RuleRow.fields).filter((field) => !(field in AddressFields) && field !== "afvalwijzerWaar")
 ]
-/** The address fields of a survey row, blank: Rule.read reads none of them, nor `Waar` but for its instruction text. */
-const BLANK_ADDRESS = {
-  bagNummeraanduidingId: "",
-  straatnaam: null,
-  huisnummer: 0,
-  huisletter: null,
-  huisnummertoevoeging: null,
-  postcode: null,
-  woonplaatsnaam: null,
-  gebruiksdoelWoonfunctie: true,
-  afvalwijzerWaar: null
-}
 /** Rows per survey page: about 585,000 home rows in December 2026 fit in 59 of Amsterdam's 100 pages. */
 const SURVEY_PAGE_SIZE = 10_000
 const SurveyPage = Schema.Struct({
@@ -288,7 +277,7 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
       assert.isAbove(atStart, 0, "the table lists homes")
       const pages = Survey.pagesFor(atStart, SURVEY_PAGE_SIZE)
       assert.isNumber(pages, String(pages))
-      const survey = Survey.distinct(SURVEYED, { route: "afvalwijzerBasisroutetypeCode", fraction: "afvalwijzerFractieCode" })
+      const survey = Survey.distinct(SURVEYED, { route: "afvalwijzerBasisroutetypeCode", fraction: "afvalwijzerFractieCode" }, today)
       survey.add(first._embedded.afvalwijzer)
       // With one page, the first page's count is also the last page's.
       const atEnd = { count: atStart }
@@ -353,6 +342,7 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         code: "0363",
         stratum: "weekly survey",
         values: outcomes.length,
+        paper: survey.paper,
         rows: survey.ids().length,
         requests: requests.count,
         readings: Object.fromEntries(Object.entries(Arr.groupBy(outcomes, (o) => o.reading)).map(([k, v]) => [k, v.length])),

@@ -194,6 +194,37 @@ const drawMissCounts = (value: unknown): ReadonlyArray<string> => {
   })
 }
 
+/** Only these labels and non-negative integer counts may reach the public summary. */
+const paperSummary = (paper: unknown): Array<string> => {
+  if (!paper || typeof paper !== "object" || Array.isArray(paper)) return []
+  const prototype = Object.getPrototypeOf(paper)
+  if (prototype !== Object.prototype && prototype !== null) return []
+  const read = (key: string) => {
+    const n: unknown = Object.getOwnPropertyDescriptor(paper, key)?.value
+    return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined
+  }
+  const rows = read("rows")
+  if (rows === undefined) return []
+  const lines = [`  - Interval 1 Papier slash rows: ${rows} (rows only, no publication verdict)`]
+  if (rows === 0) return lines
+  for (const [label, ...keys] of [
+    ["Syntax", "bare", "stated", "otherSyntax", "nonstandardSpacing"],
+    ["Stated year", "statedStale", "statedCurrent", "statedNext", "statedLater"],
+    ["Weekday fit without year", "fitPrevious", "fitCurrent", "fitNext", "ambiguous"],
+    ["Checks", "invalid", "unordered", "weekdayUnknown", "weekdayMismatch", "allPast"],
+    ["28-day cycle", "complete", "short", "irregular", "cycleUnknown"],
+    ["Route start", "anchorMatch", "anchorMismatch", "anchorUnknown"],
+    ["Notice", "noticeAbsent", "noticeOverlap", "noticeClear", "noticeUnknown"]
+  ]) {
+    const parts = keys.flatMap((key) => {
+      const n = read(key)
+      return n === undefined ? [] : [`${key} ${n}`]
+    })
+    if (parts.length) lines.push(`    - ${label}: ${parts.join(", ")}`)
+  }
+  return lines
+}
+
 /** A neighbour check's slowest lookup (its `ms`, whole milliseconds), as fixed words; nothing when `ms` holds no such number. */
 const slowest = (ms: unknown): ReadonlyArray<string> => {
   const taken = (Array.isArray(ms) ? ms : []).filter((n): n is number => Number.isInteger(n) && n >= 0)
@@ -429,6 +460,7 @@ export const summarise = (
       out.push(r["incomplete"] === true
         ? `- Whole-table survey: cut off after ${count(r, "pagesRead")} of ${count(r, "pages")} pages (${count(r, "rows")} rows read); no rule value was judged.`
         : `- Whole-table survey: ${count(r, "values")} rule values read.`)
+      if (r["incomplete"] !== true) out.push(...paperSummary(r["paper"]))
       // Values whose example row is Amsterdam's Christmas-tree notice: due, not judged, until the notice's end (the
       // test's own fixed date), so a new weekday or frequency value on those rows is not judged until then.
       const until = typeof r["treeNoticeUntil"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r["treeNoticeUntil"]) ? r["treeNoticeUntil"] : "its end"
