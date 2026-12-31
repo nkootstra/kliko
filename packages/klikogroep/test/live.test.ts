@@ -100,14 +100,14 @@ const faithful = (tally: Tally) => {
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.missedFlipped, 0, "Kliko Groep's 'unknown' holds: no address it did not know was known 30 seconds later")
   assert.strictEqual(tally.notFoundReal, 0, "every real plain address is found or NotListed, never 'not found'")
-  assert.strictEqual(tally.unitNotFound, 0, "every real unit is NotListed with the unit reason")
+  assert.strictEqual(tally.missedSuffix, 0, "every real unit is NotListed with the unit reason")
   // An unmapped stream is "check with your collector": a new one must be looked at, not passed quietly.
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every stream Kliko Groep dates is mapped or known")
 }
 
 /** The admission rules for a served municipality, beyond `faithful`: on the first sample and on a recheck alike. */
 const admitted = (tally: Tally, unlisted: boolean) => {
-  assert.strictEqual(tally.missed, unlisted ? tally.missed : 0, "every real plain address resolves, unless the municipality is unlisted")
+  assert.strictEqual(tally.missedPlain, unlisted ? tally.missedPlain : 0, "every real plain address resolves, unless the municipality is unlisted")
   assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
   // A known address with no day is "check with your collector" (no_days_published, the owner's decision of
   // 20 December 2026), counted apart; one with neither days nor that note is a failure.

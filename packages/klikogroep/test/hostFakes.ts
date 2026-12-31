@@ -1,6 +1,6 @@
 /**
  * Kliko Groep's two portal hosts in memory, for the live test's stop per host (`latchOf`, `LiveRefusal`) offline: PDOK
- * draws that always give 0000ZZ 1, each portal answered by the in-memory Kliko Groep on its own host, and each host made
+ * draws under 0000ZZ, each portal answered by the in-memory Kliko Groep on its own host, and each host made
  * to refuse, drop every packet, answer its 412 for every address, or fail only the oracle's own requests. Runs the live
  * test's own `sample`, the real SDK and Calendar; "now" from TestClock. Only 0000ZZ, Teststraat, Testdorp.
  */
@@ -37,12 +37,12 @@ export type Mode = "up" | "refuses" | "throttles" | "down" | "unknown" | "oracle
 const json = (request: Parameters<Parameters<typeof HttpClient.make>[0]>[0], status: number, body: string) =>
   HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
 
-/** PDOK holding four addresses, every row 0000ZZ 1; each portal host as `modes` says (up when unset); requests per host. */
-export const client = (modes: Partial<Record<string, Mode>>, asked: Record<string, number>) =>
+/** PDOK holding four addresses, every row 0000ZZ 1 or 2A; each portal host as `modes` says (up when unset); requests per host. */
+export const client = (modes: Partial<Record<string, Mode>>, asked: Record<string, number>, unit = false) =>
   HttpClient.make((request, url) => {
     if (url.hostname.endsWith("pdok.nl")) {
       asked["pdok"] = (asked["pdok"] ?? 0) + 1
-      const docs = url.searchParams.get("rows") === "0" ? [] : [{ postcode: "0000ZZ", huisnummer: 1 }]
+      const docs = url.searchParams.get("rows") === "0" ? [] : [unit ? { postcode: "0000ZZ", huisnummer: 2, huisletter: "A" } : { postcode: "0000ZZ", huisnummer: 1 }]
       return Effect.succeed(json(request, 200, JSON.stringify({ response: { numFound: 4, start: Number(url.searchParams.get("start")), docs } })))
     }
     asked[url.origin] = (asked[url.origin] ?? 0) + 1

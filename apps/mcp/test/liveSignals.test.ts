@@ -245,6 +245,47 @@ describe("near-total rows", () => {
     assert.include(text, "- [publication] amsterdam: bags, CBS 9903: none of 6 homes with a schedule have days next year")
   })
 
+  it("keeps expected Kliko Groep unit refusals out of publication and multi-area warnings", () => {
+    const reports = ["9901", "9902"].map((code) => row({ entry: "klikogroep", code, stratum: "units", nextYear: 0, unitRefused: 6 }))
+    assert.strictEqual(lines(reports), "")
+    assert.deepStrictEqual(nightCounts(reports, scrub, "december").areas.map((a) => a.missed), [0, 0])
+    const misses = lines([{ ...reports[0], unitRefused: 1, missedSuffix: 5 }])
+    assert.include(misses, "not found for 5 of 6 homes")
+  })
+
+  it("counts only regular schedules in mixed samples and keeps lookup failures visible", () => {
+    const text = lines([
+      row({ entry: "klikogroep", nextYear: 0, noDays: 3, missedPlain: 1, thisYearOnly: 2 }),
+      row({ entry: "burgerportaal", nextYear: 0, seasonalOnly: 3, noSchedule: 1, thisYearOnly: 1, failed: ["failed:timeout: lookup"] })
+    ])
+    assert.include(text, "klikogroep, CBS 9999: none of 2 homes with a schedule")
+    assert.include(text, "burgerportaal, CBS 9999: none of 1 homes with a schedule")
+    assert.include(text, "[outage] burgerportaal: timeout (1 failed)")
+    assert.strictEqual(lines([row({ nextYear: 0, seasonalOnly: 3, noSchedule: 3 })]), "")
+  })
+
+  it.each([
+    ["noDays", "no days listed"],
+    ["seasonalOnly", "no regular pickups"]
+  ] as const)("reports near-total %s separately from missing next year", (field, description) => {
+    const all = lines([row({ nextYear: 0, [field]: 6 })])
+    assert.include(all, description + " for 6 of 6 homes")
+    assert.notInclude(all, "with a schedule")
+    const mixed = lines([row({ nextYear: 0, [field]: 5, thisYearOnly: 1 })])
+    assert.include(mixed, description + " for 5 of 6 homes")
+    assert.include(mixed, "none of 1 homes with a schedule")
+    assert.notInclude(mixed, "areas at once")
+  })
+
+  it("keeps the BAR comparison with earlier nights when no regular pickup remains", () => {
+    const earlier = nightCounts([row({ entry: "burgerportaal", nextYear: 4, seasonalOnly: 2 })], scrub, "december")
+    const tonight = row({ entry: "burgerportaal", nextYear: 0, seasonalOnly: 6 })
+    const text = lines([tonight], Array(7).fill(earlier), "december")
+    assert.include(text, "no regular pickups for 6 of 6 homes")
+    assert.include(text, "without days next year for 6 of 6 judged homes (14 of 42 before)")
+    assert.notInclude(text, "with a schedule")
+  })
+
   it("says nothing about publication when every home is without a schedule or not listed (Terneuzen's units, 19 December 2026)", () => {
     assert.strictEqual(lines([
       row({ entry: "mijnafvalhulp", stratum: "units with an addition", code: "9904", nextYear: 0, noSchedule: 3, notListedSuffix: 3 }),
