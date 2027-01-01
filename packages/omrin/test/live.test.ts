@@ -38,6 +38,7 @@ import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import { FetchHttpClient } from "effect/http"
 import * as Cookies from "effect/http/Cookies"
 import * as HttpBody from "effect/http/HttpBody"
@@ -50,7 +51,8 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
-import { constants, inflateRawSync } from "node:zlib"
+import * as TestClock from "effect/testing/TestClock"
+import { constants, deflateSync, inflateRawSync } from "node:zlib"
 import { Omrin, Registry, Testing, toCollector } from "../src/index.ts"
 import { drawHomes } from "./draws.ts"
 
@@ -447,6 +449,14 @@ export const diagnosed = <R>(shape: string, diagnosis: Effect.Effect<string, { r
       })
     })`))
 
+/** Require both publication markers so a changed or incomplete page cannot excuse a missing PDF. */
+const onlyCurrentYear = (page: string, year: number) => {
+  const tabs = Array.from(page.matchAll(/<label for="tab\d+">([^<]*)<\/label>/g), (m) => m[1]?.trim())
+  const links = Array.from(page.matchAll(/href="(\/api\/CalendarPdf\?[^"]*)"/g), (m) => m[1])
+  return tabs.length === 1 && tabs[0] === String(year) && links.length > 0 &&
+    links.every((href) => href?.endsWith(`&amp;year=${year}`))
+}
+
 /**
  * The oracle: every day Omrin's PDFs list for the address from today, for this
  * year and the next, as `date|key`. A year Omrin has not dated adds no day,
@@ -458,14 +468,20 @@ const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
   Effect.gen(function*() {
     const year = Number(today.slice(0, 4))
     const years = yield* Effect.forEach([year, year + 1], (y) => Effect.tap(pdfYear(input, y), () => Effect.sleep("1 second")))
-    const known = Arr.every(years, (y) => y.known)
-    if (!known && Arr.some(years, (y) => y.known)) return yield* new OracleError({ what: "the PDF knows the address for one year only" })
+    const known = years[0]!.known
+    const singleYear = known !== years[1]!.known
+    if (singleYear && (!known || today.slice(5, 7) === "12")) {
+      return yield* new OracleError({ what: "the PDF knows the address for one year only" })
+    }
     const titled = Arr.filter(Arr.flatMap(years, (y) => y.days), (d) => d.slice(0, 10) >= today)
     // A year whose days are all past still says whether it leaves paper out.
-    if (!known || !Arr.some(years, (y) => y.days.length > 0)) {
+    if (!known || (!singleYear && !Arr.some(years, (y) => y.days.length > 0))) {
       return { known, days: titled, notes: Option.none<Record<string, ReadonlyArray<string>>>(), paperLeftOut: false, dropOffs: [] as ReadonlyArray<string> }
     }
     const page = yield* oraclePage(input)
+    if (singleYear && !onlyCurrentYear(page, year)) {
+      return yield* new OracleError({ what: "the page does not confirm a current-year calendar only" })
+    }
     const notes = oracleNotesOf(page)
     // A PDF day is named from the notes of the page's dated blocks of its title, never from an undated block's.
     const dated = oracleNotesOf(page, true)
@@ -976,6 +992,64 @@ describe("the oracle after Omrin refused (offline)", () => {
     return { asked, layer: Layer.succeed(HttpClient.HttpClient, client) }
   }
   const input = { postCode: "0000ZZ", houseNumber: 1, houseLetter: "", addition: "" }
+
+  const tab = (year: number) => `<label for="tab0">${year}</label>`
+  const link = (year: number) =>
+    `<a href="/api/CalendarPdf?zipCode=0000%20ZZ&amp;houseNumber=1&amp;year=${year}">PDF</a>`
+  const current = tab(2027) + link(2027)
+  const read = (html: string, today = "2027-01-01", first = 200, second = 400, empty = false) =>
+    Effect.gen(function*() {
+      const client = counting((n) => {
+        if (n <= 2) {
+          const status = n === 1 ? first : second
+          if (status !== 200) return new Response(null, { status })
+          const text = empty ? "BT ET" : "BT /F2 9 Tf (Restafval) Tj 242 0 Td (20) Tj ET"
+          const pdf = Buffer.concat([Buffer.from("stream\n"), deflateSync(text), Buffer.from("\nendstream")])
+          return new Response(pdf, { headers: { "content-type": "application/pdf" } })
+        }
+        if (n === 3) return new Response('<input name="__RequestVerificationToken" value="t"><input name="ufprt" value="u">')
+        if (n === 4) return new Response(null, { status: 302 })
+        return new Response(html)
+      })
+      const fiber = yield* pdfDays(input, today).pipe(Effect.provide(client.layer), Effect.result, Effect.forkChild)
+      yield* TestClock.adjust("3 seconds")
+      const result = yield* Fiber.join(fiber)
+      assert.isAtMost(client.asked.n, 5)
+      return result
+    })
+
+  it.effect("compares the current PDF before Omrin publishes next year", () =>
+    Effect.gen(function*() {
+      const result = yield* read(current)
+      if (Result.isFailure(result)) return assert.fail(result.failure.what)
+      assert.isTrue(result.success.known)
+      assert.deepStrictEqual(result.success.days, ["2027-01-20|GREY"])
+    }))
+
+  it.effect("checks the page even for an empty current PDF and preserves two-year results", () =>
+    Effect.gen(function*() {
+      const empty = yield* read(current, undefined, 200, 400, true)
+      if (Result.isFailure(empty)) return assert.fail(empty.failure.what)
+      assert.isTrue(empty.success.known)
+      assert.deepStrictEqual(empty.success.days, [])
+      assert.isTrue(Result.isFailure(yield* read(current + tab(2028), undefined, 200, 400, true)))
+      const both = yield* read(current + tab(2028) + link(2028), undefined, 200, 200)
+      if (Result.isFailure(both)) return assert.fail(both.failure.what)
+      assert.deepStrictEqual(both.success.days, ["2027-01-20|GREY", "2028-01-20|GREY"])
+      const neither = yield* read("", undefined, 400, 400)
+      if (Result.isFailure(neither)) return assert.fail(neither.failure.what)
+      assert.isFalse(neither.success.known)
+    }))
+
+  it.effect("keeps advertised years, December and other PDF errors strict", () =>
+    Effect.gen(function*() {
+      for (const html of [current + tab(2028), current + link(2028), link(2027), tab(2027)]) {
+        assert.isTrue(Result.isFailure(yield* read(html)))
+      }
+      assert.isTrue(Result.isFailure(yield* read(current, "2027-12-01")))
+      assert.isTrue(Result.isFailure(yield* read(current, undefined, 400, 200)))
+      assert.isTrue(Result.isFailure(yield* read(current, undefined, 200, 500)))
+    }))
 
   it.effect("the oracle's form and result page name a status other than 200, so a 403 sets the latch", () =>
     Effect.gen(function*() {
