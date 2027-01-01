@@ -32,7 +32,7 @@ The same rule as Rd4, ROVA and Circulus, with no allowance. A municipality is se
 - addresses resolve at the expected collector, never at another, and no lookup fails;
 - addresses with a bin at the door have pickups after January 2027;
 - **no** sampled home has pickups in 2026 but none in 2027;
-- every sampled home shows exactly the days and streams **Irado's own website** shows for it. The live test fills in the website's calendar form for each address (a session of its own, from the address PDOK gave, not Kliko's id), reads the month grid with its own parser and stream table, and compares every day and stream from today;
+- every sampled home shows exactly the days and streams **Irado's own website** shows for it. The live test fills in the website's calendar form for each address (a session of its own, from the address PDOK gave, not Kliko's id), reads the month grid with its own parser and stream table, and compares every day and stream from today through the earlier of the last displayed month and the end of the 400-day query;
 - every home Kliko answers "no kerbside pickups" has an empty month grid on the website too, counted apart (`emptyOnBoth`, `emptyInKlikoOnly`, which must be 0);
 - every address Kliko answers "not found" is unknown to the website as well (`siteFindsKlikoMisses` must be 0);
 - every stream Irado dates is mapped, or knowingly left as "check with your collector".
@@ -156,3 +156,9 @@ Recorded per municipality from Irado's own pages (14 December 2026); the served 
 - **Capelle aan den IJssel, paper:** "Bied de container voor 7.30 uur op de ophaaldag aan de straat of aanbiedplaats aan." (`/capelle/afvalsoorten/oud-papier`): on the day; no earliest time stated.
 - **Schiedam, paper: none.** "Maandagavond: Sveaparken en Woudhoek / Dinsdagavond: Vlinderhoven en Gaarden / Donderdagavond: Schiedam West" are emptied in the evening by schools and associations; "In de overige wijken leegt Irado … ’s ochtends de kliko’s. Bied dan de container voor 7.30 uur aan de weg …". The calendar doesn't say which an address is, so no rule is quoted.
 - No time is published for residual waste or GFT in Capelle and Schiedam, or residual waste in Vlaardingen.
+
+## Website calendar range, 1 January 2027
+
+The [1 January check](https://github.com/nkootstra/kliko/actions/runs/53081219646) reported one differing home in each municipality. A repeat with seed `232158740` drew six homes per municipality. The website showed 13 months for all 17 known homes. Both sources missed one address. All day and stream pairs through January 2028 matched. The API listed four additional pairs in February, beyond the website calendar. Schiedam had one, Vlaardingen two and Capelle aan den IJssel one.
+
+The live check counts those later pairs as `unverifiedPairs` per municipality and sample. The summary reports positive counts separately. A difference within the displayed months still fails. A known calendar with fewer than 13 months or an unexpected month sequence also fails. The SDK still returns the published pickups within the requested range.

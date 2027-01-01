@@ -92,6 +92,9 @@ const readGrid = (html: string, today: string): Effect.Effect<{ readonly months:
     if (parts.some((part) => !part.includes("avk-cal-header") && part.includes("day cal-cell"))) {
       return yield* new OracleError({ what: "a slide without a month has days" })
     }
+    if (slides.length > 0 && slides.length < 13) {
+      return yield* new OracleError({ what: "fewer than thirteen calendar months" })
+    }
     const start = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }
     const read = yield* Effect.forEach(slides, (slide, index) => {
       const header = /avk-cal-header">\s*([a-z]+)\s*</.exec(slide)?.[1] ?? ""
@@ -145,9 +148,62 @@ const websiteDays = (input: LiveSample.Sampled["input"], today: string, path: st
     return { known: grid.months > 0, months: grid.months, days: Arr.filter(grid.days, (d) => d.slice(0, 10) >= today) }
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `website ${e.reason._tag}` })) }))
 
+// The grid covers whole months. Its last pickup can be weeks before its last displayed day.
+const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7))
+
+const compareGrid = (
+  today: string,
+  to: string,
+  site: { readonly months: number; readonly days: ReadonlyArray<string> },
+  shown: ReadonlyArray<string>
+) => {
+  const end = monthIndex(today) + site.months
+  const visible = Arr.filter(shown, (d) => monthIndex(d) < end)
+  return {
+    verdict: CoreTesting.compareDays(Arr.filter(site.days, (d) => d.slice(0, 10) <= to), visible),
+    unverified: shown.length - visible.length
+  }
+}
+
+describe("Irado website calendar comparison", () => {
+  const last = "2028-01-31|GREEN"
+  const later = "2028-02-01|PAPER"
+  const compare = (days: string[], shown: string[], months = 13) =>
+    compareGrid("2027-01-01", "2028-02-05", { months, days }, shown)
+
+  it("counts only pairs after the final displayed month as unverified", () => {
+    assert.deepStrictEqual(compare([last], [last, later]), { verdict: "same", unverified: 1 })
+    assert.deepStrictEqual(compare([], [later]), { verdict: "same", unverified: 1 })
+    assert.notStrictEqual(compare([last], [later]).verdict, "same")
+    assert.notStrictEqual(compare([], [last, later]).verdict, "same")
+    assert.notStrictEqual(compare([last], ["2028-01-31|PAPER"]).verdict, "same")
+    assert.notStrictEqual(compare([], [later], 14).verdict, "same")
+  })
+
+  it("includes leap day and uses the grid even when the last month is empty", () => {
+    const site = { months: 13, days: [] }
+    const result = compareGrid("2027-02-15", "2028-03-21", site, ["2028-02-29|GREEN", "2028-03-01|GREEN"])
+    assert.notStrictEqual(result.verdict, "same")
+    assert.strictEqual(result.unverified, 1)
+  })
+
+  it.effect("rejects a shortened grid but preserves the unknown address response", () =>
+    Effect.gen(function*() {
+      const slide = (month: string) => `<div class="calendar-slide"><div class="avk-cal-header">${month}</div></div>`
+      const year = MONTHS.map(slide).join("")
+      const error = yield* Effect.flip(readGrid(year, "2027-01-01"))
+      assert.strictEqual(error.what, "fewer than thirteen calendar months")
+      const wrong = yield* Effect.flip(readGrid(year + slide("februari"), "2027-01-01"))
+      assert.strictEqual(wrong.what, "slide 13 is not the expected month")
+      const grid = yield* readGrid(year + slide("januari"), "2027-01-01")
+      assert.strictEqual(grid.months, 13)
+      assert.strictEqual((yield* readGrid("", "2027-01-01")).months, 0)
+    }))
+})
+
 interface Tallies {
   readonly seen: Array<string>
-  readonly fidelity: Array<string>
+  readonly fidelity: Array<ReturnType<typeof compareGrid>>
   readonly months: Array<number>
   /** Homes Kliko answers with no pickups, by whether the website's calendar is empty too. */
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
@@ -180,7 +236,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (!site.known) return yield* new OracleError({ what: "the website does not know an address Kliko found" })
     tallies.months.push(site.months)
     if (shown.length === 0) tallies.empty.push(site.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
-    tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(site.days, (d) => d.slice(0, 10) <= to), shown))
+    tallies.fidelity.push(compareGrid(today, to, site, shown))
     tallies.streams.push({ kliko: Arr.dedupe(Arr.map(shown, (d) => d.slice(11))), website: Arr.dedupe(Arr.map(site.days, (d) => d.slice(11))) })
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type))
@@ -243,7 +299,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number, red
         )
         flaky.push(...CoreTesting.flakyOf([retried]))
         const outcome = retried.outcome
-        const faithful = tallies.fidelity.slice(before.fidelity).every((f) => f === "same") &&
+        const faithful = tallies.fidelity.slice(before.fidelity).every((f) => f.verdict === "same") &&
           tallies.empty.slice(before.empty).every((e) => e === "emptyOnBoth") &&
           Arr.difference(tallies.seen.slice(before.seen), KNOWN_UNMAPPED).length === 0
         return { outcome, faithful }
@@ -282,8 +338,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number, red
       flaky,
       unknownTypes: Arr.dedupe(tallies.seen),
       websiteMonths: Arr.dedupe(tallies.months),
-      sameDaysAsWebsite: Arr.filter(tallies.fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same"),
+      unverifiedPairs: tallies.fidelity.reduce((sum, f) => sum + f.unverified, 0),
+      sameDaysAsWebsite: Arr.filter(tallies.fidelity, (f) => f.verdict === "same").length,
+      differentDays: Arr.filter(Arr.map(tallies.fidelity, (f) => f.verdict), (v) => v !== "same"),
       klikoStreams: homesPerStream(Arr.map(tallies.streams, (s) => s.kliko)),
       websiteStreams: homesPerStream(Arr.map(tallies.streams, (s) => s.website))
     }
