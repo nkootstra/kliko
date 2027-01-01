@@ -91,11 +91,11 @@ const seen = (store: Layer.Layer<KeyValueStore.KeyValueStore>, address: Record<s
   Effect.gen(function*() {
     const client = yield* connect(yield* serve({ calendar: calendarWith({ store }) }), { token: OWNER_TOKEN })
     const tools = yield* client.listTools()
-    const call = (name: string) =>
-      Effect.map(client.callTool({ tool: tools.find((t) => t.name === name)!, arguments: { ...address, days: 14 } }), (r) =>
+    const call = (name: string, args: Record<string, unknown>) =>
+      Effect.map(client.callTool({ tool: tools.find((t) => t.name === name)!, arguments: args }), (r) =>
         r.structuredContent as Record<string, unknown> | undefined)
-    const upcoming = yield* call("get_upcoming_pickups")
-    const lookup = yield* call("lookup_address")
+    const upcoming = yield* call("get_upcoming_pickups", { ...address, days: 14 })
+    const lookup = yield* call("lookup_address", address)
     return {
       pickups: (upcoming?.["pickups"] as ReadonlyArray<{ readonly date: string }> | undefined)?.map((p) => p.date) ?? null,
       notCovered: (upcoming?.["not_covered"] as ReadonlyArray<{ readonly from: string; readonly to: string }> | undefined)?.map((g) => `${g.from}..${g.to}`) ?? null,

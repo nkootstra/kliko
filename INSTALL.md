@@ -71,6 +71,8 @@ Restart or reload MCP servers if your client needs that, then confirm that these
 
 If the person gives you their address, call `lookup_address` with their `postcode` and `house_number` to confirm that Kliko serves it. A "does not cover" answer means the address is in a municipality Kliko doesn't serve; it says why and, where it knows, where the person can look instead. "No address found" means the postcode and house number don't match an address.
 
+Send each tool only the parameters it lists. `get_upcoming_pickups` filters on `types` (a list) and `get_next_pickup` on `type` (one value); any other key is refused with the names the tool takes.
+
 ## 4. Tell the person how to use it
 
 Tell them it's connected and that they can ask things like "Which bins go out tonight?" or "When is the next paper collection?", together with their postcode and house number.
