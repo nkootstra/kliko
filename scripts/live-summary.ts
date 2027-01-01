@@ -354,6 +354,16 @@ export const summarise = (
     out.push("## Skipped, not proven", "", ...skipped.map((r) =>
       `- ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}, CBS ${String(r["code"] ?? "")}: ${scrub(String(r["skipped"]))}${typeof r["available"] === "number" ? ` (${r["available"]} available)` : ""}`), "")
   }
+  const beyondGrid = reports.filter((r) =>
+    r["entry"] === "irado" && typeof r["unverifiedPairs"] === "number" &&
+    Number.isSafeInteger(r["unverifiedPairs"]) && r["unverifiedPairs"] > 0
+  )
+  if (beyondGrid.length > 0) {
+    out.push("## Irado pickups beyond the website calendar", "",
+      ...beyondGrid.map((r) =>
+        `- CBS ${String(r["code"] ?? "")}: ${count(r, "unverifiedPairs")} unverified day and stream pairs${r["stratum"] === "units with an addition" ? " (units with an addition)" : ""}`),
+      "")
+  }
   // Homes only the data API knows (BurgerPortaal's `apiOnly`): accepted by the owner, at most 1 in 30 of a collector's homes per night,
   // so they pass; listed with their counts and fixed verdicts so a rise is seen.
   const apiOnly = reports.filter((r) => typeof r["apiOnly"] === "number" && r["apiOnly"] > 0)

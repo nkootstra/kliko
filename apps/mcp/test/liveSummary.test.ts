@@ -524,6 +524,16 @@ describe("live summary: a neighbour check that was not refused", () => {
   })
 })
 
+it("reports Irado pairs beyond the website calendar without changing the issue verdict", () => {
+  const summary = (unverifiedPairs: unknown) =>
+    summarise(results("passed"), [{ entry: "irado", code: "0606", tried: 6, unverifiedPairs }]).markdown
+  assert.include(summary(2), "CBS 0606: 2 unverified")
+  assert.isFalse(failuresChanged(summary(0), summary(2)))
+  for (const invalid of [-1, 0.5, "private", Number.MAX_SAFE_INTEGER + 1]) {
+    assert.strictEqual(summary(invalid), summary(0))
+  }
+})
+
 describe("live summary: Amsterdam table draws", () => {
   const summary = (drawMisses: unknown, tried = 0) =>
     summarise(results("failed"), [{ entry: "amsterdam", code: "9999", tried, failed: ["lookup"], drawMisses }]).markdown
