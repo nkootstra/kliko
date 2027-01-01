@@ -215,6 +215,15 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 - **`KERST` as `TREE`: the source.** Utrecht's public page [Ophalen kerstbomen](https://www.utrecht.nl/wonen-en-leven/afval/ophalen-kerstbomen) (read on 26 December 2026) says that from 11 to 22 January trees are collected on special days, that residents see their day in the Utrechtse Afvalapp, and that they put the tree "op de plek waar u normaal uw afval aanbiedt", where they normally put out their waste. Trees are collected there on a dated day, so `KERST` maps to `TREE`. The page names no address.
 - **Empty calendars: 5 of 56 homes** (1 of 30 random homes). Neither the API nor the portal lists any day, and the portal gives no container or text. With `emptyCalendar: "Unproven"`, Kliko answers these "unavailable", never "no pickups". Admitted today, about 3% of random Utrecht homes (1 of 30) would get "unavailable", rising to about 9% across the unit-weighted sample.
 
+### Proposed partial coverage (not in effect, for the owner's decision)
+
+Utrecht stays under `excluded`. If the owner approves the exceptions listed in the pull request that added this section, Utrecht's admission change would add two declarations to its entry and nothing else: `treeDayOnly` and `endsBeforeTree`. `apps/mcp/test/utrechtPartial.test.ts` pins what every pickup tool would answer, using a fixture copy of Utrecht's entry that serves a test municipality. It also asserts that Utrecht's own entry serves and declares nothing.
+
+- **Code table:** unchanged. `KERST` maps to the tree on the portal's name; #507 adds the utrecht.nl collection period. **Put-out rule:** none is recorded for Utrecht, so pickups carry no time.
+- **No regular bin day ahead** (only a tree day or a drop-off): `no_bin_day_confirmed`. **Nothing listed:** `noDays`, as today.
+- **Bins that end before the tree day** (on 27 December: 1 home with residual waste and paper in 2026 only, 1 unit with bins only through January, 1 unit whose paper stopped): each such bin is `no_further_days` ("check with the collector or the municipality"), so a day between the last bin day and the tree day is never a bare "nothing". This holds from a calendar stored in December too. Fresh in January, a home with only its tree day left gets `no_bin_day_confirmed`. A home without a tree day gets no such schedule; every sampled home with days had one.
+- **Known gap: paper that stopped while other bins go on.** Fresh from 31 December, such a home lists exactly what a home without a paper bin lists (12 of 30 random homes had paper in 2027 against 17 with GFT), and Kliko says nothing about paper. Marking every home without paper would tell the assistant the collection exists, which is false where there never was one.
+
 ## Gemeente Assen (`gemeente-assen`): Assen 0106
 
 **Served since 17 December 2026.** The admission run of 17 December 2026 passed (see "Admission run" below). An address with no pickup at all stays unavailable, never "no pickups" (see "Empty calendars").
