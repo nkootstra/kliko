@@ -1051,6 +1051,29 @@ describe("ResponseCache for the locator", () => {
       assert.strictEqual(yield* locator.calls, 1)
     }).pipe(Effect.scoped))
 
+  it.effect("refetches a retired municipality immediately and reuses the replacement", () =>
+    Effect.gen(function*() {
+      const before = yield* Testing.makeLocator({ "0000ZZ": [elsewhere] })
+      const after = { ...yield* Testing.makeLocator(), retiredCodes: [elsewhere.code] }
+      const store = yield* Layer.build(KVS.layerMemory).pipe(Effect.map((context) => Layer.succeedContext(context)))
+      yield* Effect.flip(withRegister(before, resolveHome, store))
+      yield* withRegister(after, resolveHome, store)
+      yield* withRegister(after, resolveHome, store)
+      assert.strictEqual(yield* after.calls, 1)
+    }).pipe(Effect.scoped))
+
+  it.effect("never routes on a retired municipality during a register outage", () =>
+    Effect.gen(function*() {
+      const before = yield* Testing.makeLocator()
+      const after = { ...yield* Testing.makeLocator(), retiredCodes: [Testing.testMunicipality.code] }
+      const store = yield* Layer.build(KVS.layerMemory).pipe(Effect.map((context) => Layer.succeedContext(context)))
+      yield* withRegister(before, resolveHome, store)
+      yield* TestClock.adjust("31 days")
+      yield* after.setDown(true)
+      const error = yield* Effect.flip(withRegister(after, resolveHome, store))
+      assert.strictEqual(error._tag, "LocatorUnavailable")
+    }).pipe(Effect.scoped))
+
   it.effect("bridges a register outage with the municipality it knew", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T12:00:00Z")
@@ -1064,6 +1087,102 @@ describe("ResponseCache for the locator", () => {
       yield* at("2027-01-20T12:00:00Z") // 41 days: past 30 + 7, too old to serve
       const error = yield* Effect.flip(withRegister(locator, resolveHome, store))
       assert.strictEqual(error._tag, "LocatorUnavailable")
+    }).pipe(Effect.scoped))
+})
+
+describe("ResponseCache across a municipal merger", () => {
+  // `elsewhere` merges into `Testing.testMunicipality`, as Wijdemeren (1696) into Hilversum (0402). The collector
+  // serves both until its registry drops the old code; `served` is not in its cache version, so it keeps one.
+  const gone = elsewhere
+  const kept = Testing.testMunicipality
+  const serving = (served: ReadonlyArray<Municipality.Municipality>) => Testing.makeFake({ coverage: { served, excluded: [] } })
+  const retiring = (postCodes: Readonly<Record<string, ReadonlyArray<Municipality.Municipality>>>) =>
+    Effect.map(Testing.makeLocator(postCodes), (locator) => ({ ...locator, retiredCodes: [gone.code] }))
+
+  const through = <A, E>(
+    collector: Collector.WasteCollector,
+    locator: Locator.Interface,
+    store: Layer.Layer<KVS.KeyValueStore>,
+    body: Effect.Effect<A, E, Calendar.Calendar>
+  ) =>
+    body.pipe(
+      Effect.provide(
+        Calendar.layerOf(collector).pipe(
+          Layer.provide(ResponseCache.layer({ secret })),
+          Layer.provide(Layer.succeed(Locator.Locator, locator)),
+          Layer.provide(store)
+        )
+      )
+    )
+
+  /** The home's municipality and its pickups on Monday 4 January 2027 (GREEN in the sample). */
+  const answer = Effect.gen(function*() {
+    const { calendar, home } = yield* ask
+    return [home.municipality.code, Arr.map(yield* calendar.on(home, PlainDate.PlainDate.make("2027-01-04")), PickupType.key)] as const
+  })
+
+  /** A store that has answered the home under the old municipality on 28 December. */
+  const warmed = Effect.gen(function*() {
+    const store = yield* Layer.build(KVS.layerMemory).pipe(Effect.map((context) => Layer.succeedContext(context)))
+    yield* at("2026-12-28T12:00:00Z")
+    const before = yield* through(yield* serving([kept, gone]), yield* Testing.makeLocator({ "0000ZZ": [gone] }), store, answer)
+    assert.deepStrictEqual(before, [gone.code, ["GREEN"]])
+    return store
+  })
+
+  it.effect("deployed before the register moves, still answers under the old code, asking the register every time", () =>
+    Effect.gen(function*() {
+      const store = yield* warmed
+      const register = yield* retiring({ "0000ZZ": [gone] })
+      const collector = yield* serving([kept, gone])
+      assert.deepStrictEqual(yield* through(collector, register, store, answer), [gone.code, ["GREEN"]])
+      assert.deepStrictEqual(yield* through(collector, register, store, answer), [gone.code, ["GREEN"]])
+      assert.strictEqual(yield* register.calls, 2, "a retired code is never answered from the store")
+      // The price of deploying early: a register outage is not bridged for such a postcode.
+      yield* register.setDown(true)
+      assert.strictEqual((yield* Effect.flip(through(collector, register, store, answer)))._tag, "LocatorUnavailable")
+    }).pipe(Effect.scoped))
+
+  it.effect("between the register's move and the registry change, answers under the new code and keeps stored days", () =>
+    Effect.gen(function*() {
+      const store = yield* warmed
+      yield* at("2027-01-01T12:00:00Z")
+      const register = yield* retiring({ "0000ZZ": [kept] })
+      const collector = yield* serving([kept, gone])
+      // A register outage with only the old answer stored (four days old, fresh): an outage, never the old code.
+      yield* register.setDown(true)
+      assert.strictEqual((yield* Effect.flip(through(collector, register, store, answer)))._tag, "LocatorUnavailable")
+      yield* register.setDown(false)
+      // A collector outage: the address and its days are stored under the collector, not the municipality.
+      yield* collector.setDown(true)
+      assert.deepStrictEqual(yield* through(collector, register, store, answer), [kept.code, ["GREEN"]])
+    }).pipe(Effect.scoped))
+
+  it.effect("after the registry drops the old code, never routes by a stored old answer, fresh or in an outage", () =>
+    Effect.gen(function*() {
+      const store = yield* warmed
+      yield* at("2027-01-02T12:00:00Z")
+      const register = yield* retiring({ "0000ZZ": [kept] })
+      const collector = yield* serving([kept])
+      yield* register.setDown(true)
+      assert.strictEqual((yield* Effect.flip(through(collector, register, store, answer)))._tag, "LocatorUnavailable")
+      yield* register.setDown(false)
+      assert.deepStrictEqual(yield* through(collector, register, store, answer), [kept.code, ["GREEN"]])
+      // The new answer bridges a later register outage as any other.
+      yield* at("2027-01-10T12:00:00Z")
+      yield* register.setDown(true)
+      assert.deepStrictEqual(yield* through(collector, register, store, answer), [kept.code, ["GREEN"]])
+    }).pipe(Effect.scoped))
+
+  it.effect("refetches a postcode stored across both municipalities", () =>
+    Effect.gen(function*() {
+      const store = yield* Layer.build(KVS.layerMemory).pipe(Effect.map((context) => Layer.succeedContext(context)))
+      yield* at("2026-12-28T12:00:00Z")
+      const collector = yield* serving([kept, gone])
+      yield* through(collector, yield* Testing.makeLocator({ "0000ZZ": [kept, gone] }), store, answer)
+      const register = yield* retiring({ "0000ZZ": [kept] })
+      assert.deepStrictEqual(yield* through(collector, register, store, answer), [kept.code, ["GREEN"]])
+      assert.strictEqual(yield* register.calls, 1)
     }).pipe(Effect.scoped))
 })
 

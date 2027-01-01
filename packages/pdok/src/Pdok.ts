@@ -294,7 +294,9 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
     )
   })
 
-  return { locator: Locator.Locator.of({ name: NAME, municipalities }), register: AddressRegister.AddressRegister.of({ name: NAME, addresses }) }
+  // Wijdemeren joined Hilversum. A postcode cached before the merger can still point to Wijdemeren.
+  const locator = Locator.Locator.of({ name: NAME, municipalities, retiredCodes: [Municipality.MunicipalityCode.make("1696")] })
+  return { locator, register: AddressRegister.AddressRegister.of({ name: NAME, addresses }) }
 })
 
 /** PDOK as the `Locator`. Needs an `HttpClient`. */
