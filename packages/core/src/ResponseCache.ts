@@ -48,6 +48,22 @@
  *   still lists a pickup from today on (nor does a doubtfully empty one, from
  *   an `emptyScheduleFresh` collector): the stored window stays fresh until its
  *   time is up, and then the ordinary read decides, as without a refresh.
+ * - The ordinary read does not believe an empty window at once either, when the
+ *   stored one still lists a pickup from today on and is young enough to serve
+ *   in an outage (`fresh + staleFor`): an outage can answer empty (Ximmio, 18
+ *   December 2026). The stored window is kept and marked with when the empty
+ *   answer came (`emptySince`); once that mark is stored, it is answered from
+ *   the store for {@link EMPTY_CONFIRM}, with no request (but read again after
+ *   New Year's midnight, as any window). The first read at least that long
+ *   after the empty answer decides: empty again, it is believed and stored
+ *   like any window (an `emptyScheduleFresh` collector's for that long only);
+ *   with days, they are stored. So a home that really lost its pickups shows
+ *   its old days for up to an hour, for one extra request. A location that
+ *   does not see the mark yet (KV's lag) marks again, so the hour can end that
+ *   much later. While the mark cannot be stored, every question reads again
+ *   and keeps the window, as in an outage, until writes work and the hour ends.
+ *   A first lookup, or a stored window with no day from today on (a calendar
+ *   that ran out, as on 1 January), takes the empty answer at once, as before.
  * - Nothing readable is stored: keys are HMACs and values are encrypted
  *   (see `SealedStore.ts`), so the store never holds a postcode or address.
  * - The cache never fails a request: store errors and undecodable entries
@@ -171,6 +187,14 @@ export const REFRESH_PAUSE: Duration.Duration = Duration.minutes(5)
  */
 export const REFRESH_PAUSE_UNSTORED: Duration.Duration = Duration.hours(1)
 
+/**
+ * How long an empty answer does not replace a stored window that still lists days ahead: the stored window is
+ * answered meanwhile, and the first read after it decides. Longer than the empty answers seen in an outage (about
+ * four minutes at Ximmio), as long as a "not found" is believed, and short enough that a home whose pickups really
+ * stopped shows that the same hour.
+ */
+export const EMPTY_CONFIRM: Duration.Duration = Duration.hours(1)
+
 /** A schedule window as one request saw it: its bounds and what the collector lists in them. */
 interface ScheduleWindow {
   readonly from: PlainDate.PlainDate
@@ -211,7 +235,9 @@ const ScheduleEntry = Schema.Struct({
   fetchedAt: Schema.DateTimeUtcFromMillis,
   from: PlainDate.PlainDate,
   to: PlainDate.PlainDate,
-  schedules: Schema.Array(PickupSchedule)
+  schedules: Schema.Array(PickupSchedule),
+  /** When the collector first answered empty over this window's days ahead ({@link EMPTY_CONFIRM}). */
+  emptySince: Schema.optionalKey(Schema.DateTimeUtcFromMillis)
 })
 
 const MunicipalityEntry = Schema.Struct({
@@ -286,6 +312,12 @@ interface Entry<A> {
   readonly value: A
 }
 
+/** What a fetch answered: `kept` when it answered the stored window instead of what the collector said. */
+type Fetched<A> = InFlight.Taken<A> & { readonly kept?: true }
+
+/** How a lookup that fetched was answered: what it fetched (`miss`), another's fetch (`shared`) or the store (`stale`). */
+const fetchedAs = (taken: Fetched<unknown>): Exclude<CallEvents.Outcome, "fail"> => taken.kept === true ? "stale" : taken.shared ? "shared" : "miss"
+
 export const make = Effect.fn("ResponseCache.make")(function*(
   options: Partial<Options> & { readonly secret: Redacted.Redacted<SealedStore.CacheSecret> }
 ) {
@@ -349,14 +381,15 @@ export const make = Effect.fn("ResponseCache.make")(function*(
    * failure stands.
    */
   const orStale = <A, E extends AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable>(
-    fetch: Effect.Effect<InFlight.Taken<A>, E>,
+    fetch: Effect.Effect<Fetched<A>, E>,
     stale: Option.Option<Entry<A>>,
     fresh: Duration.Duration,
     lookup: Lookup
   ): Effect.Effect<A, E> =>
-    // A request that took another's in-flight fetch logs it as `shared`; the one that fetched, as `miss`.
+    // A request that took another's in-flight fetch logs it as `shared`; the one that fetched, as `miss`; one answered
+    // from the store instead of what it fetched, as `stale`.
     Effect.flatMap(Clock.currentTimeMillis, (start) =>
-      Effect.catch(Effect.flatMap(fetch, (taken) => Effect.as(timed(lookup, taken.shared ? "shared" : "miss", start), taken.value)), (error) =>
+      Effect.catch(Effect.flatMap(fetch, (taken) => Effect.as(timed(lookup, fetchedAs(taken), start), taken.value)), (error) =>
         Effect.gen(function*() {
           const usable = yield* Option.match(stale, {
             onNone: () => Effect.succeedNone,
@@ -570,7 +603,43 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           return fresh.value
         }
 
-        return yield* fetchWindow(() => true).pipe(
+        // A window that lists days ahead and could be served in an outage is not replaced by an empty answer at once.
+        const now = yield* DateTime.now
+        const keepable = Option.filter(
+          staleCovering,
+          (entry) =>
+            listsAhead(entry.schedules, today) &&
+            Duration.isLessThanOrEqualTo(DateTime.distance(entry.fetchedAt, now), Duration.sum(settings.scheduleFresh, settings.staleFor))
+        )
+        const marked = Option.flatMap(keepable, (entry) => Option.fromUndefinedOr(entry.emptySince))
+        const confirming = Option.exists(marked, (since) => Duration.isLessThan(DateTime.distance(since, now), EMPTY_CONFIRM))
+        // Within the hour the kept window is a store hit, as any fresh one; but not across New Year's midnight, after
+        // which a window is read again however young (see the header).
+        if (confirming && Option.exists(marked, (since) => yearOf(since) === PlainDate.toParts(today).year) && Option.isSome(keepable)) {
+          yield* noted(lookup, "hit")
+          return { ...keepable.value, stale: true }
+        }
+        // Empty again at least EMPTY_CONFIRM after the first empty answer: believed.
+        const contradicts = (window: ScheduleWindow) => isEmpty(window.schedules) && Option.isSome(keepable) && (Option.isNone(marked) || confirming)
+
+        return yield* fetchWindow((window) => !contradicts(window)).pipe(
+          // Decided after the shared fetch, so a request that joined another's empty read keeps the stored window too.
+          Effect.flatMap((taken): Effect.Effect<Fetched<ScheduleWindow>> =>
+            Option.match(Option.filter(keepable, () => contradicts(taken.value)), {
+              onNone: () => Effect.succeed(taken),
+              onSome: (entry) =>
+                write(
+                  key,
+                  ScheduleJson,
+                  { fetchedAt: entry.fetchedAt, from: entry.from, to: entry.to, schedules: entry.schedules, emptySince: now },
+                  // Never over an earlier mark, which would restart its hour, nor over another window stored meanwhile.
+                  (stored) => stored.emptySince !== undefined || !DateTime.Equivalence(stored.fetchedAt, entry.fetchedAt)
+                ).pipe(
+                  Effect.andThen(Effect.logInfo("ResponseCache: kept a window with days ahead over an empty answer", { source: collector.id })),
+                  Effect.as({ value: { ...entry, stale: true }, shared: taken.shared, kept: true as const })
+                )
+            })
+          ),
           (fetch) =>
             orStale(
               fetch,
