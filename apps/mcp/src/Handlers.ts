@@ -80,8 +80,8 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
     "the year's collection days yet, and the home may also have no kerbside collection at all (shared containers, " +
     "for example). Tell the resident to check with the collector. Never say nothing is collected.",
   no_bin_day_confirmed:
-    "Kliko can confirm no regular bin day ahead for this address. Other days the collector lists, such as a " +
-    "Christmas-tree day, are in pickups; one of a type Kliko does not know may be a bin. The bin days may not be " +
+    "Kliko can confirm no regular bin day ahead for this address. Days the collector does list, such as a " +
+    "Christmas-tree day, are shown as usual; one of a type Kliko does not know may be a bin. The bin days may not be " +
     "published yet, or the home may have no kerbside bins. Never say nothing goes out and never guess a day: tell " +
     "the resident to check with the collector.",
   no_further_days:
